@@ -24,7 +24,7 @@ const STEEL_AIR={cf:1.2,toeCf:2,person:.7e6}; // force coefficients and wind are
 // Turn free segments into connected members: snap ends, split where members meet
 function connect(segs,tol=1,crossings=false){
   const P=[],node=p=>{let b=-1,bd=tol;P.forEach((q,i)=>{const d=len(sub(p,q));if(d<=bd){b=i;bd=d}});return b<0?P.push(p.slice())-1:b};
-  let S=segs.map((s,i)=>({...s,p:i,a:s.a.slice(),b:s.b.slice()}));
+  let S=segs.map((s,i)=>({...s,p:i,a:s.a.slice(),b:s.b.slice(),a0:s.a,b0:s.b}));
   const foot=(p,s)=>{const d=sub(s.b,s.a),L2=d[0]**2+d[1]**2+d[2]**2,t=(d[0]*(p[0]-s.a[0])+d[1]*(p[1]-s.a[1])+d[2]*(p[2]-s.a[2]))/L2,q=s.a.map((v,k)=>v+d[k]*Math.min(1,Math.max(0,t)));return{t,q,d:len(sub(p,q)),L:Math.sqrt(L2)}};
   S.forEach(s=>{s.i=node(s.a);s.j=node(s.b)});
   if(tol>1){ // CAD tubes stop at the face of the next tube: move each joint to where the centre lines meet
@@ -38,12 +38,19 @@ function connect(segs,tol=1,crossings=false){
     const gone=new Set(to.flatMap((v,n)=>v===n?[]:[n]));gone.forEach(n=>P[n]=[1e12,1e12,1e12+n*1e6]);
   }
   S=S.filter(s=>s.i!==s.j);S.forEach(s=>{s.a=P[s.i];s.b=P[s.j]});
-  const cuts=S.map(()=>[]);
+  const cuts=S.map(()=>[]),low=Math.min(...S.flatMap(s=>[s.a[2],s.b[2]]));
   if(crossings)for(let i=0;i<S.length;i++)for(let j=i+1;j<S.length;j++){
-    const u=sub(S[i].b,S[i].a),v=sub(S[j].b,S[j].a),w=sub(S[i].a,S[j].a),dt=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],a=dt(u,u),b=dt(u,v),c=dt(v,v),d=dt(u,w),e=dt(v,w),D=a*c-b*b;
+    const u=sub(S[i].b0,S[i].a0),v=sub(S[j].b0,S[j].a0),w=sub(S[i].a0,S[j].a0),dt=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],a=dt(u,u),b=dt(u,v),c=dt(v,v),d=dt(u,w),e=dt(v,w),D=a*c-b*b;
     if(D<1e-6*a*c)continue;const s=(b*e-c*d)/D,t=(a*e-b*d)/D,Lu=Math.sqrt(a),Lv=Math.sqrt(c);
-    if(s*Lu<=tol||(1-s)*Lu<=tol||t*Lv<=tol||(1-t)*Lv<=tol)continue;
-    const p=S[i].a.map((x,k)=>x+s*u[k]),q=S[j].a.map((x,k)=>x+t*v[k]);if(len(sub(p,q))<=tol)node(p.map((x,k)=>(x+q[k])/2));
+    if(s*Lu<-tol||(s-1)*Lu>tol||t*Lv<-tol||(t-1)*Lv>tol)continue;
+    const p=S[i].a0.map((x,k)=>x+s*u[k]),q=S[j].a0.map((x,k)=>x+t*v[k]);if(len(sub(p,q))>tol)continue;
+    // An end that is already close to the other member is joined below. Otherwise join at the crossing, also where a clamped tube runs a little past it
+    // The joint sits on the longer member, so that one stays straight
+    const ends=[[S[i],s,Lu,S[j]],[S[j],t,Lv,S[i]]].flatMap(([o,r,l,w])=>r*l<=tol?[[o.i,w]]:(1-r)*l<=tol?[[o.j,w]]:[]);
+    if(ends.some(([n,w])=>n===w.i||n===w.j||foot(P[n],w).d<=tol&&foot(P[n],w).t>=0&&foot(P[n],w).t<=1))continue;
+    if(s<0||s>1||t<0||t>1)continue;
+    const mid=foot(p,Lu>=Lv?S[i]:S[j]).q,free=ends.map(e=>e[0]).filter(n=>P[n][2]>low+1&&S.filter(o=>o.i===n||o.j===n).length===1);
+    if(free.length)free.forEach(n=>P[n]=mid.slice());else if(!P.some(x=>len(sub(x,mid))<=1))P.push(mid);
   }
   S.forEach((s,i)=>P.forEach((p,n)=>{if(n===s.i||n===s.j)return;const f=foot(p,s);if(f.d<=Math.max(1,tol)&&f.t>0&&f.t<1)cuts[i].push([f.t,n])}));
   const members=[],have=new Set();
@@ -235,13 +242,17 @@ function design(m,c,mass,opt){
 }
 // Highest mass for which the finished design still passes, in 10 kg steps
 function rating(d,c,cap,wheelCap){
+  const full=k=>(d.r.ok&&k<=d.mass)||strength(d.m,d.secs,d.mat,d.act,c,k).ok;
   const area=c.live>0?c.live*1000*d.act.A/1e6/G0:1000,top=Math.min(1000,cap||area),capW=wheelCap||d.wh.size;
-  const why=k=>{if(!stability(d.m,d.act,c,k).ok)return'overturning';if(wheels(d.m,d.act,c,k).need>capW+1e-6)return'wheel capacity';if(!(d.r.ok&&k<=d.mass)&&!strength(d.m,d.secs,d.mat,d.act,c,k).ok)return'frame strength';return''};
+  const why=k=>{if(!stability(d.m,d.act,c,k).ok)return'overturning';if(wheels(d.m,d.act,c,k).need>capW+1e-6)return'wheel capacity';if(quick?!(d.r.ok&&k<=d.mass)&&!strength(d.m,d.secs,d.mat,d.act,c,k,d.r.gov).ok:!full(k))return'frame strength';return''};
+  let quick=true; // search with the governing load cases, then confirm the answer with all of them
+  const search=()=>{
   let hi=Math.floor(top/10+1e-9),lo=0,limit=cap?'the limit in the standard':c.live>0?'the live load times the deck area':'the 1000 kg limit of this tool';
   let w=why(hi*10);if(!w)return{mass:hi*10,limit};limit=w;
   if(why(10))return{mass:0,limit:why(10)};lo=1;
   while(hi-lo>1){const k=(hi+lo)>>1,x=why(k*10);if(x){hi=k;limit=x}else lo=k}
-  return{mass:lo*10,limit};
+  return{mass:lo*10,limit}};
+  const a=search();if(!a.mass||full(a.mass))return a;quick=false;return search();
 }
 return{STANDARDS,CODES,connect,generate,finish,hull,actions,stability,wheels,strength,design,rating,START};
 })(typeof module!=='undefined'?require('./frame.js'):FRAME);

@@ -1,6 +1,6 @@
 # Reaction-Force-calculator-Version-RW01
 
-A browser calculator for simply supported beam reactions, anchor bolt forces, bolted steel end plate connections under tension, shear and moment, and mobile access platforms with stairs: overturning, wheel loads, member sizes, user rating, and member stresses from an imported 3D model (DXF, STL, OBJ or CSV). It has no account or sign-in, and works offline after the first visit.
+A browser calculator for simply supported beam reactions, anchor bolt forces, bolted steel end plate connections under tension, shear and moment, and mobile access platforms with stairs: overturning, wheel loads, member sizes, user rating, and member stresses from an imported 3D model (Inventor IAM, STEP, IGES, SAT, STL, OBJ, DXF or CSV). It has no account or sign-in, and works offline after the first visit.
 
 The beam and anchor bolt tabs calculate forces only. The steel connection tab checks the bolts, end plate, welds and beam end to EN 1993-1-8:2005 or AISC 360. It does not check the column or other support beyond bolt bearing and punching. Design-code values are in `CODE` and `AISC` in `connection.js`. Run the tests with `node --test`. Have a qualified engineer verify any real design.
 
@@ -12,5 +12,9 @@ In **Settings → Pages**, choose **Deploy from a branch**, then **main** and **
 
 - `frame.js`: 3D frame analysis, materials and tube sizes.
 - `platform.js`: standards and their values (`STANDARDS`), platform geometry, overturning, wheels, sizing and rating.
-- `model-import.js`: reads and writes 3D models.
+- `model-import.js`: turns 3D models into tube members, and writes DXF and STL.
+- `iam-import.js`: reads the 3D display that Inventor saves inside an assembly file. This is an unofficial reading of Autodesk's format, so other Inventor versions may differ.
+- `sat-import.js`: reads ACIS SAT text files.
+- `cad-worker.js` and `occt/`: read STEP and IGES with [occt-import-js](https://github.com/kovacsv/occt-import-js) 0.0.23, unchanged, under LGPL 2.1. The licences are in `occt/`.
+- `version.txt`: change it together with the version in `index.html` for each release, so open pages offer the update.
 - `mobile.js`: the Mobile platform and Member stress screens.

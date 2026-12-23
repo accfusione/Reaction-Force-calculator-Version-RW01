@@ -82,7 +82,7 @@ test('tubes cut back at the joints, with Y up and in metres, still join',()=>{
   const m=imported('a.stl',bytes(txt),{up:'y'});assert.equal(m.segs,46);assert.equal(m.unitMM,1000);const d=P.design(m,load('EN1004'),150,{...opt,found:true});near(d.act.W,direct.act.W,.05);near(d.r.maxU,direct.r.maxU,.1);
 });
 test('bad files are refused with a reason',()=>{
-  assert.throws(()=>I.parse('a.step',bytes('x')),/export the model as STL/);assert.throws(()=>I.parse('a.stl',bytes('x')),/No triangles/);assert.throws(()=>I.parse('a.dxf',bytes('0\nEOF')),/No lines/);assert.throws(()=>I.parse('a.csv',bytes('a,b')),/No members/);assert.throws(()=>I.parse('a.png',bytes('x')),/Choose/);
+  assert.throws(()=>I.parse("a.ipt",bytes("x")),/export the model as STEP/);assert.throws(()=>I.parse('a.stl',bytes('x')),/No triangles/);assert.throws(()=>I.parse('a.dxf',bytes('0\nEOF')),/No lines/);assert.throws(()=>I.parse('a.csv',bytes('a,b')),/No members/);assert.throws(()=>I.parse('a.png',bytes('x')),/Choose/);
   assert.throws(()=>P.design(P.generate(geo),load('EN131'),150,opt)&&F.build({nodes:[[0,0,0],[0,0,1e3],[5e3,0,0],[5e3,0,1e3]],members:[{a:0,b:1,sec},{a:2,b:3,sec}],supports:[0]},S235),/mechanism/);
 });
 test('EN ISO 14122 uses its own guardrail rule and limits',()=>{
