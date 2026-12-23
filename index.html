@@ -35,8 +35,14 @@ footer{background:var(--panel)}footer p,footer ul{max-width:75ch;margin:0 0 10px
 table{width:100%;border-collapse:collapse;margin:6px 0 16px}th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--soft);font-weight:500}td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}td small{display:block;color:var(--soft)}
 .bad{color:var(--acc);font-weight:700}
-:root{--u1:light-dark(#6da7ec,#3987e5);--u2:light-dark(#184f95,#9ec5f4);--bad:light-dark(#c2261f,#ff7b72);--deck:light-dark(#b9c3cc,#4a5560)}
+:root{--u1:light-dark(#6da7ec,#3987e5);--u2:light-dark(#184f95,#9ec5f4);--bad:light-dark(#c2261f,#ff7b72);--deck:light-dark(#b9c3cc,#4a5560);--own:light-dark(#6a1fb0,#cda6ff)}
 #v-platform,#v-stress{color-scheme:inherit}
+#v-platform>div,#v-stress>div{align-self:start}
+.cv{position:relative;overflow:hidden}.tag{position:absolute;transform:translate(-50%,-50%);min-height:0;padding:3px 8px;font:600 14px/1.3 Barlow,system-ui,sans-serif;white-space:nowrap;background:var(--bg);border:1px solid var(--acc);border-radius:4px;cursor:pointer}
+button.tag::after{content:"";position:absolute;inset:-6px}button.tag:hover{background:var(--panel)}button.tag.own{border:2px solid var(--own);touch-action:none;cursor:grab}canvas.aim{cursor:crosshair}canvas.aim~.tag{pointer-events:none;opacity:.45}.add{background:var(--ox);color:#fff;border-color:var(--ox)}.hint{margin:8px 0}.tagedit.wide{width:min(300px,calc(100% - 8px));max-height:calc(100% - 8px);overflow:auto}.tagedit.wide .bt{position:sticky;bottom:-12px;background:var(--bg);padding:4px 0 12px;margin-bottom:-12px}.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.tagedit label{margin-bottom:8px}
+.tag.zero{border-color:var(--line);border-style:dashed;color:var(--soft)}.tag.ro{border:0;color:var(--up);padding:1px 4px;pointer-events:none}
+.tagedit{position:absolute;z-index:2;width:min(260px,calc(100% - 8px));padding:12px;background:var(--bg);border:2px solid var(--ink);border-radius:4px}.tagedit p{margin:0 0 8px}
+.show{display:flex;align-items:center;gap:8px;margin:0 0 0 auto}.show select{width:auto;margin:0}
 canvas{display:block;width:100%;background:var(--panel);touch-action:pan-y;cursor:grab}
 .good{color:light-dark(#1d6b2a,#7fd08c);font-weight:600;white-space:nowrap}.bad{white-space:normal}
 dd small,td small{display:block;color:var(--soft);font:400 14px/1.35 Barlow,system-ui,sans-serif;white-space:normal}
@@ -46,7 +52,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .key{display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 0;padding:0;list-style:none}.key i{display:inline-block;width:22px;height:6px;border-radius:3px;margin-right:7px;vertical-align:middle}
 .halo{paint-order:stroke;stroke:var(--panel);stroke-width:4px}a{color:var(--up)}#v-stress .bt button{padding:8px 12px}
 @media(max-width:480px){nav a{padding:11px 10px;font-size:15px}}
-@media(max-width:680px){th.n{white-space:normal}.scroll table{font-size:15px}.scroll td,.scroll th{padding-right:6px}.v{grid-template-columns:minmax(0,1fr);gap:26px}}
+@media(max-width:680px){.tag{font-size:13px;padding:2px 6px}th.n{white-space:normal}.scroll table{font-size:15px}.scroll td,.scroll th{padding-right:6px}.v{grid-template-columns:minmax(0,1fr);gap:26px}}
 </style></head><body>
 <header><h1>Reaction force calculator</h1>
 <nav aria-label="Calculators"><a href="#beam">Steel beam</a><a href="#bolts">Anchor bolts</a><a href="#conn">Steel connection</a><a href="#platform">Mobile platform</a><a href="#stress">Member stress</a></nav></header>
@@ -94,7 +100,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 <section class="v" id="v-platform" hidden><div id="plat-form"></div><div><p class="busy note" role="status"></p><p class="err" id="plat-err" hidden></p><div id="plat-out"><dl id="plat-dl"></dl><div id="plat-warn"></div>
 <canvas id="plat-cv" role="img" aria-label="3D view of the mobile platform with numbered wheels"></canvas><div class="bt" id="plat-bt"><button data-v="d3">3D</button><button data-v="side">Side</button><button data-v="front">Front</button><button data-v="top">Top</button><button data-v="in" aria-label="Zoom in">+</button><button data-v="out" aria-label="Zoom out">−</button></div><ul class="key"><li><i style="background:var(--u1)"></i>up to 50% used</li><li><i style="background:var(--u2)"></i>50 to 100%</li><li><i style="background:var(--bad)"></i>over 100%, fails</li></ul>
 <h3>Overturning</h3><div id="plat-stab"></div><svg id="tip-svg" role="img" aria-label="Side force that tips the platform against its height to width ratio"></svg><p class="note">The curve keeps your platform weight and wheel spacing and changes only the height. A real taller platform weighs more.</p><details><summary>Show the curve as a table</summary><div id="tip-tb"></div></details>
-<h3>Wheel loads</h3><div id="plat-wheels"></div><h3>Member sizes</h3><div id="plat-mem"></div><h3>Limits in the standard</h3><ul id="plat-geo"></ul><h3>Your platform in every standard</h3><button id="cmp-go">Compare all standards</button><div id="cmp"></div></div></div></section>
+<h3>Handrail</h3><div id="plat-rail"></div><h3>Wheel loads</h3><div id="plat-wheels"></div><h3>Member sizes</h3><div id="plat-mem"></div><h3>Limits in the standard</h3><ul id="plat-geo"></ul><h3>Your platform in every standard</h3><button id="cmp-go">Compare all standards</button><div id="cmp"></div></div></div></section>
 <section class="v" id="v-stress" hidden><div id="stress-form"></div><div><p class="busy note" role="status"></p><p class="err" id="stress-err" hidden></p><div id="stress-out"><dl id="stress-dl"></dl><div id="stress-warn"></div>
 <canvas id="stress-cv" role="img" aria-label="3D view of the model, coloured by how much of each member's strength is used"></canvas><div class="bt" id="stress-bt"><button data-v="d3">3D</button><button data-v="side">Side</button><button data-v="front">Front</button><button data-v="top">Top</button><button data-v="in" aria-label="Zoom in">+</button><button data-v="out" aria-label="Zoom out">−</button><button data-view="real" aria-pressed="true">Realistic</button><button data-view="line" aria-pressed="false">Line</button></div><ul class="key"><li><i style="background:var(--u1)"></i>up to 50% used</li><li><i style="background:var(--u2)"></i>50 to 100%</li><li><i style="background:var(--bad)"></i>over 100%, fails</li></ul><p id="stress-sel" aria-live="polite"></p>
 <h3>Member results</h3><div id="stress-tb"></div><h3>Overturning</h3><div id="stress-stab"></div></div></div></section>
@@ -106,9 +112,10 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 <li>Steel beam: bending strength, deflection and buckling are not checked.</li>
 <li>Steel connection: does not check the column or other support, stiffeners, joint stiffness, fatigue, seismic loading, slip-resistant bolts or axial compression. It assumes a rolled I-beam of Class 1 or 2 and bolt threads in the shear plane.</li>
 <li>Mobile platform and Member stress: strength follows the code you choose (Eurocode 3, AISC 360 or AISI S100), with elastic analysis of tube members and rigid joints. They do not check welds, clamps, grating, treads, brackets, impact, moving the platform while in use, or tests that the standard requires.</li>
-<li>Overturning assumes a rigid, level frame with all brakes on. The figures filled in for each standard come from published summaries. Check them against your own copy.</li></ul>
-<p>Use it for learning and preliminary work. Have a qualified engineer verify any real design. The starting values are examples.</p></footer>
-<script src="connection.js"></script><script>{
+<li>Overturning assumes a rigid, level frame with all brakes on. The figures filled in for each standard come from published summaries. Check them against your own copy.</li>
+<li>Imported 3D models: only straight round and square tubes become members, and every joint is taken as rigid. Compare the picture, sizes, levels and wheels with your design before you use the results.</li></ul>
+<p>Use it for learning and preliminary work. Have a qualified engineer verify any real design. The starting values are examples.</p><p id="version">Version 4 (23 December 2026)</p><button id="newer" hidden>A newer version is ready. Load it</button></footer>
+<script src="connection.js?v=4"></script><script>{
 const $=i=>document.getElementById(i),KEY='reaction-calc-1';
 const example=()=>({span:'6',udl:'0',loads:[['30','2']],axial:'20',dir:'up',shear:'40',moment:'12',rows:'2',cols:'2',gap:'300',
   cCode:'EC3',cN:'30',cV:'80',cM:'60',cSteel:'S275',cH:'300',cB:'150',cTf:'10.7',cTw:'7.1',cBolt:'M20',cGrade:'8.8',cExt:'yes',cNt:'1',cNs:'1',cW:'90',cP:'70',cU:'60',cX:'40',cEx:'40',cBp:'170',cTp:'15',cTs:'15',cLf:'8',cLw:'6'});
@@ -239,4 +246,8 @@ const route=()=>{const all=['beam','bolts','conn','platform','stress'],h=all.fin
 addEventListener('hashchange',route);route();
 start(window.claude?.hot?.data);window.claude?.hot?.ready?.(start);
 let last=0;const ro=new ResizeObserver(()=>{const w=document.querySelector('main').clientWidth;if(w!==last){last=w;requestAnimationFrame(draw)}});ro.observe(document.querySelector('main'));
-}</script><script src="frame.js"></script><script src="platform.js"></script><script src="model-import.js"></script><script src="mobile.js"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script></body></html>
+}</script><script src="frame.js?v=4"></script><script src="platform.js?v=4"></script><script src="sat-import.js?v=4"></script><script src="iam-import.js?v=4"></script><script src="model-import.js?v=4"></script><script src="mobile.js?v=4"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).catch(()=>{});
+// Load a newer version by itself when the page opens, and offer it when the page was already open
+{const V=document.getElementById("version").textContent.match(/\d+/)[0],B=document.getElementById("newer");let first=true;const load=()=>location.reload();B.onclick=load;
+const check=()=>fetch("version.txt",{cache:"no-store"}).then(r=>r.ok?r.text():V).then(t=>{t=t.trim();if(/^\d+$/.test(t)&&t!==V){if(first&&sessionStorage.getItem("tried")!==t){sessionStorage.setItem("tried",t);load()}else B.hidden=false}first=false}).catch(()=>{first=false});
+if(location.protocol!=="file:"){check();document.addEventListener("visibilitychange",()=>document.hidden||check())}}</script></body></html>

@@ -24,7 +24,7 @@ const STEEL_AIR={cf:1.2,toeCf:2,person:.7e6}; // force coefficients and wind are
 // Turn free segments into connected members: snap ends, split where members meet
 function connect(segs,tol=1,crossings=false){
   const P=[],node=p=>{let b=-1,bd=tol;P.forEach((q,i)=>{const d=len(sub(p,q));if(d<=bd){b=i;bd=d}});return b<0?P.push(p.slice())-1:b};
-  let S=segs.map((s,i)=>({...s,p:i,a:s.a.slice(),b:s.b.slice()}));
+  let S=segs.map((s,i)=>({...s,p:i,a:s.a.slice(),b:s.b.slice(),a0:s.a,b0:s.b}));
   const foot=(p,s)=>{const d=sub(s.b,s.a),L2=d[0]**2+d[1]**2+d[2]**2,t=(d[0]*(p[0]-s.a[0])+d[1]*(p[1]-s.a[1])+d[2]*(p[2]-s.a[2]))/L2,q=s.a.map((v,k)=>v+d[k]*Math.min(1,Math.max(0,t)));return{t,q,d:len(sub(p,q)),L:Math.sqrt(L2)}};
   S.forEach(s=>{s.i=node(s.a);s.j=node(s.b)});
   if(tol>1){ // CAD tubes stop at the face of the next tube: move each joint to where the centre lines meet
@@ -38,12 +38,19 @@ function connect(segs,tol=1,crossings=false){
     const gone=new Set(to.flatMap((v,n)=>v===n?[]:[n]));gone.forEach(n=>P[n]=[1e12,1e12,1e12+n*1e6]);
   }
   S=S.filter(s=>s.i!==s.j);S.forEach(s=>{s.a=P[s.i];s.b=P[s.j]});
-  const cuts=S.map(()=>[]);
+  const cuts=S.map(()=>[]),low=Math.min(...S.flatMap(s=>[s.a[2],s.b[2]]));
   if(crossings)for(let i=0;i<S.length;i++)for(let j=i+1;j<S.length;j++){
-    const u=sub(S[i].b,S[i].a),v=sub(S[j].b,S[j].a),w=sub(S[i].a,S[j].a),dt=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],a=dt(u,u),b=dt(u,v),c=dt(v,v),d=dt(u,w),e=dt(v,w),D=a*c-b*b;
+    const u=sub(S[i].b0,S[i].a0),v=sub(S[j].b0,S[j].a0),w=sub(S[i].a0,S[j].a0),dt=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],a=dt(u,u),b=dt(u,v),c=dt(v,v),d=dt(u,w),e=dt(v,w),D=a*c-b*b;
     if(D<1e-6*a*c)continue;const s=(b*e-c*d)/D,t=(a*e-b*d)/D,Lu=Math.sqrt(a),Lv=Math.sqrt(c);
-    if(s*Lu<=tol||(1-s)*Lu<=tol||t*Lv<=tol||(1-t)*Lv<=tol)continue;
-    const p=S[i].a.map((x,k)=>x+s*u[k]),q=S[j].a.map((x,k)=>x+t*v[k]);if(len(sub(p,q))<=tol)node(p.map((x,k)=>(x+q[k])/2));
+    if(s*Lu<-tol||(s-1)*Lu>tol||t*Lv<-tol||(t-1)*Lv>tol)continue;
+    const p=S[i].a0.map((x,k)=>x+s*u[k]),q=S[j].a0.map((x,k)=>x+t*v[k]);if(len(sub(p,q))>tol)continue;
+    // An end that is already close to the other member is joined below. Otherwise join at the crossing, also where a clamped tube runs a little past it
+    // The joint sits on the longer member, so that one stays straight
+    const ends=[[S[i],s,Lu,S[j]],[S[j],t,Lv,S[i]]].flatMap(([o,r,l,w])=>r*l<=tol?[[o.i,w]]:(1-r)*l<=tol?[[o.j,w]]:[]);
+    if(ends.some(([n,w])=>n===w.i||n===w.j||foot(P[n],w).d<=tol&&foot(P[n],w).t>=0&&foot(P[n],w).t<=1))continue;
+    if(s<0||s>1||t<0||t>1)continue;
+    const mid=foot(p,Lu>=Lv?S[i]:S[j]).q,free=ends.map(e=>e[0]).filter(n=>P[n][2]>low+1&&S.filter(o=>o.i===n||o.j===n).length===1);
+    if(free.length)free.forEach(n=>P[n]=mid.slice());else if(!P.some(x=>len(sub(x,mid))<=1))P.push(mid);
   }
   S.forEach((s,i)=>P.forEach((p,n)=>{if(n===s.i||n===s.j)return;const f=foot(p,s);if(f.d<=Math.max(1,tol)&&f.t>0&&f.t<1)cuts[i].push([f.t,n])}));
   const members=[],have=new Set();
@@ -83,7 +90,7 @@ function generate(g){
   const m=connect(S);
   const ns=Math.max(2,Math.ceil((H-zb)/(g.rise||230)));
   m.supports=m.nodes.flatMap((p,i)=>p[2]<.5?[i]:[]);
-  Object.assign(m,{deckZ:H,railZ:H+hg,floor:0,deck:[0,L,0,B],steps:ns-1,tread:run*B,run,stair:[[X,0],[X,B]],kind:'generated'});
+  Object.assign(m,{deckZ:H,railZ:H+hg,floor:0,deck:[0,L,0,B],steps:ns-1,tread:run*B,run,hw,stair:[[X,0],[X,B]],kind:'generated'});
   return finish(m);
 }
 // Find which members carry the deck, guardrail and stair loads
@@ -94,6 +101,25 @@ function finish(m){
   const id=f=>m.members.flatMap((k,i)=>f(k)&&!k.fixed?[i]:[]);
   m.deckM=id(k=>at(k,m.deckZ));m.railM=m.railZ?id(k=>k.top||at(k,m.railZ)):[];m.stairM=id(k=>/stair|string/i.test(k.g)&&!flat(k));
   return m;
+}
+// Loads placed by the user. L: [{p: [x, y, z] mm, F: [x, y, z] N}]. Returns a copy of the model with a joint at each load.
+// A load on the deck or on a tread goes to the members on either side of it, like the reactions of a simple span.
+function place(m0,L){
+  if(!L?.length)return m0;
+  const m={...m0,nodes:m0.nodes.slice(),members:m0.members.map(k=>({...k,Lb:k.Lb||k.L}))},onto=[],lerp=(k,t)=>m.nodes[k.a].map((v,j)=>v+t*(m.nodes[k.b][j]-v));
+  const put=(k,t,F)=>{const len=k.L;let v;if(t*len<20)v=k.a;else if((1-t)*len<20)v=k.b;else{v=m.nodes.push(lerp(k,t))-1;const b={...k,a:v,L:(1-t)*len};k.b=v;k.L=t*len;m.members.splice(m.members.indexOf(k)+1,0,b)}onto.push([v,F])};
+  const foot=(k,p)=>{const a=m.nodes[k.a],d=sub(m.nodes[k.b],a),w=sub(p,a),t=Math.min(1,Math.max(0,(w[0]*d[0]+w[1]*d[1]+w[2]*d[2])/(d[0]**2+d[1]**2+d[2]**2)));return[len(sub(p,lerp(k,t))),k,t]};
+  for(const {p,F} of L){
+    const near=m.members.filter(k=>!k.fixed).map(k=>foot(k,p)).reduce((a,b)=>b[0]<a[0]?b:a);if(near[0]<=40){put(near[1],near[2],F);continue}
+    let best=null,one=null;
+    for(const u of [0,1]){const w=1-u,side=[null,null];
+      for(const k of m.members){if(k.fixed||/guard|hand|rail/i.test(k.g))continue;const a=m.nodes[k.a],b=m.nodes[k.b],q=b[w]-a[w];if(Math.abs(q)<1)continue;const t=(p[w]-a[w])/q;if(t<0||t>1)continue;
+        const c=lerp(k,t),dz=Math.abs(c[2]-p[2]);if(dz>350)continue;const off=c[u]-p[u],cost=Math.abs(off)+2*dz;if(!one||cost<one.cost)one={cost,k,t};for(const i of [0,1])if((i?off:-off)>=0&&(!side[i]||cost<side[i].cost))side[i]={cost,k,t,off:Math.abs(off)}}
+      if(side[0]&&side[1]){const T=side[0].off+side[1].off;if(!best||T<best.T)best={T,side}}}
+    if(best&&best.T>1){const [a,b]=best.side,x=b.off/best.T,pb=lerp(b.k,b.t),kb=b.k;put(a.k,a.t,F.map(v=>v*x));const again=m.members.filter(k=>k===kb||k.p===kb.p).map(k=>foot(k,pb)).reduce((i,j)=>j[0]<i[0]?j:i);put(again[1],again[2],F.map(v=>v*(1-x)))}
+    else if(one)put(one.k,one.t,F);else put(near[1],near[2],F);
+  }
+  finish(m);m.own={raw:L,node:onto};return m;
 }
 const hull=pts=>{const p=pts.map(a=>a.slice(0,2)).sort((a,b)=>a[0]-b[0]||a[1]-b[1]),c=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),half=q=>{const h=[];for(const v of q){while(h.length>1&&c(h.at(-2),h.at(-1),v)<=1e-6)h.pop();h.push(v)}h.pop();return h};return[...half(p),...half([...p].reverse())]};
 
@@ -128,8 +154,10 @@ function stability(m,act,c,mass){
     const loads=[c.edge*1000,mass*G0],occ=loads.map(P=>use(P,true)).reduce((a,b)=>b.st/b.ot<a.st/a.ot?b:a),empty=use(0,false);
     const f=x=>x.ot>1e-6?x.st/x.ot:Infinity;
     let step=null;if(m.stair){const ds=Math.min(...m.stair.map(d));if(ds<0)step=act.W*Math.max(0,dG)/(mass*G0*-ds+tilt+wind)}
-    const need=Math.max(0,c.fos*occ.ot-occ.st),V=act.W+Math.min(...loads);
-    return{name:names(n),n,arm:dG,occ:f(occ),empty:f(empty),step,tipUser:occ.tip/1000,tipEmpty:empty.tip/1000,ballast:need?need/(Math.max(1,d(centre))*G0):0,wider:need/V*(names(n)==='Sideways'?2:1),ok:f(occ)>=c.fos-1e-9&&f(empty)>=c.fosEmpty-1e-9&&(step===null||step>=c.fos-1e-9),st:occ.st,ot:occ.ot};
+    // Loads placed by the user, without the side force of the standard. Where such a load would help, it is ignored.
+    let own=null;if(m.own){let ot=wind+tilt;for(const {p,F} of m.own.raw){ot+=Math.max(0,F[0]*n[0]+F[1]*n[1])*(p[2]-m.floor)+Math.max(0,F[2]*d(p))}const st=act.W*Math.max(0,dG);ot+=act.W*Math.max(0,-dG);own={st,ot}}
+    const V=act.W+Math.min(...loads),need=Math.max(0,c.fos*occ.ot-occ.st,own?c.fos*own.ot-own.st:0);
+    return{name:names(n),n,arm:dG,occ:Math.min(f(occ),own?f(own):Infinity),std:f(occ),own:own?f(own):null,empty:f(empty),step,tipUser:occ.tip/1000,tipEmpty:empty.tip/1000,ballast:need?need/(Math.max(1,d(centre))*G0):0,wider:need/V*(names(n)==='Sideways'?2:1),ok:Math.min(f(occ),own?f(own):Infinity)>=c.fos-1e-9&&f(empty)>=c.fosEmpty-1e-9&&(step===null||step>=c.fos-1e-9),st:occ.st,ot:occ.ot};
   });
   const by={};edges.forEach(e=>{const o=by[e.name],k=x=>Math.min(x.occ/c.fos,x.empty/c.fosEmpty,(x.step??Infinity)/c.fos);if(!o||k(e)<k(o))by[e.name]=e});
   const xs=h.map(p=>p[0]),ys=h.map(p=>p[1]),bx=Math.max(...xs)-Math.min(...xs),bY=Math.max(...ys)-Math.min(...ys);
@@ -155,10 +183,13 @@ function wheels(m,act,c,mass){
     const r=solve(V,(act.W*act.cog[0]+Q*x)/V,(act.W*act.cog[1]+Q*y)/V,d[0]*(H+w(0)),d[1]*(H+w(1)));
     const R=r?Math.max(...r):V/2;if(!r)tips++;else{r.forEach((v,i)=>rmax[i]=Math.max(rmax[i],v));if(r.some(v=>v===0))lifts++}
     if(R>max){max=R;where=t+(d[0]||d[1]?' with side force':'')}}
-  const total=act.W+lam*Math.max(Qu,Qm),rule=total/Math.max(1,n-1),design=Math.max(max,rule)*c.margin,need=design/G0;
+  let ownH=0,ownV=0;if(m.own){const sum=g=>m.own.raw.reduce((a,l)=>a+g(l),0);ownV=Math.max(0,-sum(l=>l.F[2]));ownH=Math.hypot(sum(l=>l.F[0]),sum(l=>l.F[1]));
+    for(const Q of [0,Math.max(Qu,Qm)]){const P0=-sum(l=>l.F[2])*lam,V=act.W+P0+Q*lam;if(V<=0){tips++;continue}const mo=k=>sum(l=>-l.F[2]*lam*l.p[k]+l.F[k]*(l.p[2]-m.floor)),r=solve(V,(act.W*act.cog[0]+Q*lam*(x0+x1)/2+mo(0))/V,(act.W*act.cog[1]+Q*lam*(y0+y1)/2+mo(1))/V,0,0);
+      const R=r?Math.max(...r):V/2;if(!r)tips++;else{r.forEach((v,i)=>rmax[i]=Math.max(rmax[i],v));if(r.some(v=>v===0))lifts++}if(R>max){max=R;where='the loads you placed'+(Q?' and the full platform load':'')}}}
+  const total=act.W+lam*(Math.max(Qu,Qm)+ownV),rule=total/Math.max(1,n-1),design=Math.max(max,rule)*c.margin,need=design/G0;
   const steps=[50,75,100,125,150,200,250,300,350,400,500,600,750,1000,1250,1500,2000,3000,5000],size=steps.find(v=>v>=need)||Math.ceil(need/1000)*1000;
   const dia=size<=75?100:size<=150?125:size<=300?150:size<=600?200:250;
-  const Hs=(c.H*1000+Math.max(act.wind[0].F,act.wind[1].F)+q*STEEL_AIR.person);
+  const Hs=(Math.max(c.H*1000,ownH)+Math.max(act.wind[0].F,act.wind[1].F)+q*STEEL_AIR.person);
   return{n,self,rmax,max,where,rule,need,size,dia,lifts,tips,brake:Hs/n,mu:Hs/(act.W+c.edge*1000),P};
 }
 
@@ -176,6 +207,7 @@ function strength(m,secs,mat,act,c,mass,only){
   const dn=[...new Set(m.deckM.flatMap(i=>[m.members[i].a,m.members[i].b]))];
   for(const [d,s] of [[0,1],[0,-1],[1,1],[1,-1]])for(const [q,t] of [[Q,'side force and full deck load'],[P,'side force, one person']])
     cases.push({t,l:{udl:D(c.gG,c.gR*q,u=>c.wind&&wind(u,d,s*c.gR)),node:[...node(c.gG),...dn.map(v=>[v,[0,1,2].map(k=>k===d?s*c.gR*c.H*1000/dn.length:0)])]}});
+  if(m.own){const own=m.own.node.map(([v,F])=>[v,F.map(x=>x*c.gQ)]);for(const [q,t] of [[0,'your loads'],[Q,'your loads and full deck load']])cases.push({t,l:{udl:D(c.gG,c.gQ*q),node:[...node(c.gG),...own]}})}
   if(c.wind)for(const [d,s] of [[0,1],[0,-1],[1,1],[1,-1]])cases.push({t:'wind, empty platform',l:{udl:D(1,0,u=>wind(u,d,s*c.gR)),node:node(1)}});
   const rails=pick(m.railM,16),sls=[];
   rails.forEach(i=>{const k=m.members[i],v=sub(m.nodes[k.b],m.nodes[k.a]),l=Math.hypot(v[0],v[1])||1,o=[-v[1]/l,v[0]/l,0];
@@ -189,7 +221,7 @@ function strength(m,secs,mat,act,c,mass,only){
   let acr=Infinity;const best=m.members.map(()=>({u:0,t:''}));let tips=0;
   const base=F.run(S,cases[0].l);acr=only&&only.acr>15?only.acr:F.critical(S,base);gov.acr=acr;const k=c.code&&c.code!=='EC3'?.8:acr>=10?0:1; // US codes: always amplify, with 0.8 of the stiffness
   const amp=!k||acr===Infinity?1:k*acr>1.05?1/(1-1/(k*acr)):Infinity;
-  cases.forEach((k,ci)=>{if(only&&!only.c.has(ci))return;let r=F.run(S,k.l);if(r.tips)tips++;F.forces(S,r).forEach((st,i)=>{if(m.members[i].fixed)return;const b=F.checkMember(secs[i],mat,m.members[i].L,st,c.gM,amp,c.code);if(b.u>best[i].u||!Number.isFinite(b.u))best[i]={...b,t:k.t,ci}})});
+  cases.forEach((k,ci)=>{if(only&&!only.c.has(ci))return;let r=F.run(S,k.l);if(r.tips)tips++;F.forces(S,r).forEach((st,i)=>{if(m.members[i].fixed)return;const b=F.checkMember(secs[i],mat,m.members[i].Lb||m.members[i].L,st,c.gM,amp,c.code);if(b.u>best[i].u||!Number.isFinite(b.u))best[i]={...b,t:k.t,ci}})});
   // Service checks: deck sag against span / 200, guardrail movement relative to the deck
   const z=(u,v,k)=>u[S.dof(v,k)],bend=(ids,u)=>{const ends=chain(m,ids);if(!ends)return 0;const A=m.nodes[ends[0]],L=len(sub(m.nodes[ends[1]],A)),a=z(u,ends[0],2),b=z(u,ends[1],2);let w=0;
     ids.forEach(i=>[m.members[i].a,m.members[i].b,S.mid[i]].forEach(v=>{const t=len(sub(S.nodes[v],A))/L;w=Math.max(w,Math.abs(z(u,v,2)-a-(b-a)*t))}));return w/L};
@@ -235,14 +267,18 @@ function design(m,c,mass,opt){
 }
 // Highest mass for which the finished design still passes, in 10 kg steps
 function rating(d,c,cap,wheelCap){
+  const full=k=>(d.r.ok&&k<=d.mass)||strength(d.m,d.secs,d.mat,d.act,c,k).ok;
   const area=c.live>0?c.live*1000*d.act.A/1e6/G0:1000,top=Math.min(1000,cap||area),capW=wheelCap||d.wh.size;
-  const why=k=>{if(!stability(d.m,d.act,c,k).ok)return'overturning';if(wheels(d.m,d.act,c,k).need>capW+1e-6)return'wheel capacity';if(!(d.r.ok&&k<=d.mass)&&!strength(d.m,d.secs,d.mat,d.act,c,k).ok)return'frame strength';return''};
+  const why=k=>{if(!stability(d.m,d.act,c,k).ok)return'overturning';if(wheels(d.m,d.act,c,k).need>capW+1e-6)return'wheel capacity';if(quick?!(d.r.ok&&k<=d.mass)&&!strength(d.m,d.secs,d.mat,d.act,c,k,d.r.gov).ok:!full(k))return'frame strength';return''};
+  let quick=true; // search with the governing load cases, then confirm the answer with all of them
+  const search=()=>{
   let hi=Math.floor(top/10+1e-9),lo=0,limit=cap?'the limit in the standard':c.live>0?'the live load times the deck area':'the 1000 kg limit of this tool';
   let w=why(hi*10);if(!w)return{mass:hi*10,limit};limit=w;
   if(why(10))return{mass:0,limit:why(10)};lo=1;
   while(hi-lo>1){const k=(hi+lo)>>1,x=why(k*10);if(x){hi=k;limit=x}else lo=k}
-  return{mass:lo*10,limit};
+  return{mass:lo*10,limit}};
+  const a=search();if(!a.mass||full(a.mass))return a;quick=false;return search();
 }
-return{STANDARDS,CODES,connect,generate,finish,hull,actions,stability,wheels,strength,design,rating,START};
+return{STANDARDS,CODES,connect,generate,finish,place,hull,actions,stability,wheels,strength,design,rating,START};
 })(typeof module!=='undefined'?require('./frame.js'):FRAME);
 if(typeof module!=='undefined')module.exports=PLATFORM;
