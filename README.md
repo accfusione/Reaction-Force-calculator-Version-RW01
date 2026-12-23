@@ -1,8 +1,8 @@
 # Reaction-Force-calculator-Version-RW01
 
-A browser calculator for simply supported beam reactions and anchor bolt forces. It has no account or sign-in, and works offline after the first visit.
+A browser calculator for simply supported beam reactions, anchor bolt forces, and bolted steel end plate connections under tension, shear and moment. It has no account or sign-in, and works offline after the first visit.
 
-It calculates forces only. It applies no safety factors and does not check bolt, concrete or beam strength. Have a qualified engineer verify any real design.
+The beam and anchor bolt tabs calculate forces only. The steel connection tab checks the bolts, end plate, welds and beam end to EN 1993-1-8:2005. It does not check the column or other support beyond bolt bearing and punching. Design-code values are in `CODE` at the top of `connection.js`. Run the tests with `node --test`. Have a qualified engineer verify any real design.
 
 ## Host it
 

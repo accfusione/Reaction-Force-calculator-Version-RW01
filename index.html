@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Reaction force calculator</title>
-<meta name="claude:search" content="An engineering calculator with two views: support reactions of a simply supported beam, and forces in the anchor bolts of a base plate on a concrete plinth. A person types loads and sizes and sees a labelled drawing, shear and moment diagrams, and results update live. White page with a red-oxide header.">
+<meta name="claude:search" content="An engineering calculator with three views: support reactions of a simply supported beam, forces in the anchor bolts of a base plate on a concrete plinth, and design checks for a bolted steel end plate connection under tension, shear and moment. A person types loads and sizes and sees a labelled drawing, shear and moment diagrams, and results update live. White page with a red-oxide header.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#9c3520">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1b1715);--ink:light-dark(#231c19,#f4ece7);--soft:light-dark(#655a54,#bfb1a9);--panel:light-dark(#efebe8,#2a2421);--line:light-dark(#8d817a,#81746c);--ox:light-dark(#9c3520,#8a2f1d);--acc:light-dark(#9c3520,#ff9b80);--steel:light-dark(#4b4a4c,#a9a6a6);--conc:light-dark(#c9c2bb,#5a514b);--up:light-dark(#075a8c,#7cc6f2)}
@@ -31,10 +31,15 @@ dt{color:var(--soft)}dd{margin:0;font:600 28px/1.2 "Barlow Semi Condensed",sans-
 .err{color:var(--acc);font-weight:600;font-size:18px}
 .note{color:var(--soft);max-width:68ch}
 footer{background:var(--panel)}footer p,footer ul{max-width:75ch;margin:0 0 10px}footer ul{padding-left:20px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;align-items:end}
+table{width:100%;border-collapse:collapse;margin:6px 0 16px}th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--soft);font-weight:500}td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}td small{display:block;color:var(--soft)}
+.bad{color:var(--acc);font-weight:700}
+@media(max-width:480px){nav a{padding:11px 10px;font-size:15px}}
 @media(max-width:680px){.v{grid-template-columns:minmax(0,1fr);gap:26px}}
 </style></head><body>
 <header><h1>Reaction force calculator</h1>
-<nav aria-label="Calculators"><a href="#beam">Steel beam</a><a href="#bolts">Anchor bolts</a></nav></header>
+<nav aria-label="Calculators"><a href="#beam">Steel beam</a><a href="#bolts">Anchor bolts</a><a href="#conn">Steel connection</a></nav></header>
 <main>
 <section class="v" id="v-beam"><div>
 <h2>Beam and loads</h2>
@@ -55,17 +60,40 @@ footer{background:var(--panel)}footer p,footer ul{max-width:75ch;margin:0 0 10px
 <label>Spacing between rows (mm)<input id="gap" type="number" inputmode="decimal" step="any" min="0"></label>
 <button class="reset">Reset example</button>
 </div><div aria-live="polite"><p class="err" id="bolts-err" hidden></p><div id="bolts-out"><svg id="bolts-svg" role="img" aria-label="Side view of base plate on concrete plinth with force per bolt in each row"></svg><dl id="bolts-dl"></dl><p class="note" id="bolts-note"></p></div></div></section>
+<section class="v" id="v-conn" hidden><div>
+<h2>Design loads</h2>
+<p class="note">Enter factored (ultimate) loads.</p>
+<label>Tension along the beam (kN)<input id="cN" type="number" inputmode="decimal" step="any" min="0"></label><label>Shear (kN)<input id="cV" type="number" inputmode="decimal" step="any" min="0"></label><label>Moment, top in tension (kNm)<input id="cM" type="number" inputmode="decimal" step="any" min="0"></label>
+<h3>Steel and beam</h3>
+<label>Steel grade, all parts<select id="cSteel"><option>S235</option><option>S275</option><option>S355</option></select></label><div class="two"><label>Beam depth (mm)<input id="cH" type="number" inputmode="decimal" step="any" min="0"></label><label>Flange width (mm)<input id="cB" type="number" inputmode="decimal" step="any" min="0"></label></div>
+<div class="two"><label>Flange thickness (mm)<input id="cTf" type="number" inputmode="decimal" step="any" min="0"></label><label>Web thickness (mm)<input id="cTw" type="number" inputmode="decimal" step="any" min="0"></label></div>
+<h3>Bolts, two in each row</h3>
+<div class="two"><label>Size<select id="cBolt"><option>M12</option><option>M16</option><option>M20</option><option>M22</option><option>M24</option><option>M27</option><option>M30</option></select></label><label>Grade<select id="cGrade"><option>4.6</option><option>5.6</option><option>8.8</option><option>10.9</option></select></label></div>
+<label>Top row above the beam<select id="cExt"><option value="yes">Yes, extended plate</option><option value="no">No, flush plate</option></select></label><div class="two"><label>Tension rows inside<select id="cNt"><option>1</option><option>2</option><option>3</option><option>4</option></select></label><label>Shear rows at bottom<select id="cNs"><option>0</option><option>1</option><option>2</option></select></label></div>
+<div class="two"><label>Gauge across web (mm)<input id="cW" type="number" inputmode="decimal" step="any" min="0"></label><label>Pitch, inside rows (mm)<input id="cP" type="number" inputmode="decimal" step="any" min="0"></label></div>
+<label>Flange outer face to first inside row (mm)<input id="cU" type="number" inputmode="decimal" step="any" min="0"></label><div id="cExtra"><div class="two"><label>Top row above beam (mm)<input id="cX" type="number" inputmode="decimal" step="any" min="0"></label><label>Top row to plate edge (mm)<input id="cEx" type="number" inputmode="decimal" step="any" min="0"></label></div>
+</div>
+<h3>End plate, support and welds</h3>
+<div class="two"><label>Plate width (mm)<input id="cBp" type="number" inputmode="decimal" step="any" min="0"></label><label>Plate thickness (mm)<input id="cTp" type="number" inputmode="decimal" step="any" min="0"></label></div>
+<label>Support thickness at bolts (mm)<input id="cTs" type="number" inputmode="decimal" step="any" min="0"></label><div class="two"><label>Flange weld leg (mm)<input id="cLf" type="number" inputmode="decimal" step="any" min="0"></label><label>Web weld leg (mm)<input id="cLw" type="number" inputmode="decimal" step="any" min="0"></label></div>
+<button class="reset">Reset example</button>
+</div><div aria-live="polite"><p class="err" id="conn-err" hidden></p><div id="conn-out"><svg id="conn-svg" role="img" aria-label="Side view and front view of the end plate connection with the force in each bolt row"></svg><dl id="conn-dl"></dl><div id="conn-warn"></div>
+<table><thead><tr><th>Check</th><th class="n">Load / resistance</th><th class="n">Used</th></tr></thead><tbody id="conn-tb"></tbody></table>
+<p class="note"><strong>The support is only checked for bolt bearing and punching.</strong> Column flange bending, column web and stiffeners are not checked, and they often govern a moment connection.</p>
+<p class="note">Eurocode EN 1993-1-8:2005 with recommended factors γM0 = 1.0 and γM2 = 1.25. National Annex values may differ. Bolt forces use an elastic distribution about the bottom flange. If tension pulls the whole plate off the support, they use the bolt group centroid.</p></div></div></section>
 </main>
 <footer><h2>What this does not check</h2>
-<ul><li>This gives forces only. It applies no load or safety factors.</li>
-<li>Bolts: assumes a rigid plate, equal shear in every bolt, and moment about one axis.</li>
-<li>Bolt steel, concrete cone breakout, pull-out, edge distance and combined tension and shear need a design code such as ACI 318 or EN 1992-4.</li>
-<li>Beam bending strength, deflection and buckling are not checked.</li></ul>
+<ul><li>Steel beam and Anchor bolts give forces only, with no load or safety factors.</li>
+<li>Anchor bolts: assumes a rigid plate, equal shear in every bolt, and moment about one axis.</li>
+<li>Anchor bolt steel, concrete cone breakout, pull-out, edge distance and combined tension and shear need a design code such as ACI 318 or EN 1992-4.</li>
+<li>Steel beam: bending strength, deflection and buckling are not checked.</li>
+<li>Steel connection: does not check the column or other support, stiffeners, joint stiffness, fatigue, seismic loading, slip-resistant bolts or axial compression. It assumes a rolled I-beam of Class 1 or 2 and bolt threads in the shear plane.</li></ul>
 <p>Use it for learning and preliminary work. Have a qualified engineer verify any real design. The starting values are examples.</p></footer>
-<script>{
+<script src="connection.js"></script><script>{
 const $=i=>document.getElementById(i),KEY='reaction-calc-1';
-const example=()=>({span:'6',udl:'0',loads:[['30','2']],axial:'20',dir:'up',shear:'40',moment:'12',rows:'2',cols:'2',gap:'300'});
-const ids=['span','udl','axial','dir','shear','moment','rows','cols','gap'];
+const example=()=>({span:'6',udl:'0',loads:[['30','2']],axial:'20',dir:'up',shear:'40',moment:'12',rows:'2',cols:'2',gap:'300',
+  cN:'30',cV:'80',cM:'60',cSteel:'S275',cH:'300',cB:'150',cTf:'10.7',cTw:'7.1',cBolt:'M20',cGrade:'8.8',cExt:'yes',cNt:'1',cNs:'1',cW:'90',cP:'70',cU:'60',cX:'40',cEx:'40',cBp:'170',cTp:'15',cTs:'15',cLf:'8',cLw:'6'});
+const beamIds=['span','udl'],boltIds=['axial','dir','shear','moment','rows','cols','gap'],connIds=Object.keys(example()).filter(k=>/^c[A-Z]/.test(k)),ids=[...beamIds,...boltIds,...connIds];
 let s=example();
 const f=(n,d=2)=>{const r=+n.toFixed(d);return (r===0?0:r).toLocaleString('en-US',{maximumFractionDigits:d})};
 const num=(v,name,pos)=>{const n=Number(v);if(String(v).trim()===''||!Number.isFinite(n))throw Error(`Enter a number for ${name}.`);if(pos?n<=0:n<0)throw Error(`${name[0].toUpperCase()+name.slice(1)} must be ${pos?'more than zero':'zero or more'}.`);return n};
@@ -137,7 +165,35 @@ function drawBolts(){
   o+=line(X(0),T+226,X(1),T+226,'var(--ink)',1)+line(X(0),T+220,X(0),T+232,'var(--ink)',1)+line(X(1),T+220,X(1),T+232,'var(--ink)',1)+text((X(0)+X(1))/2,T+246,f(g)+' mm')+text(c,H-12,'concrete plinth');
   v.setAttribute('viewBox',`0 0 ${W} ${H}`);v.style.height=H+'px';v.innerHTML=o;
 }
-const draw=()=>{drawBeam();drawBolts()};
+function drawConn(){
+  let r,q;$('cExtra').hidden=s.cExt!=='yes';
+  try{const g=(k,t,pos=1)=>num(s[k],t,pos),ext=s.cExt==='yes';
+    q={N:g('cN','the tension',0),V:g('cV','the shear',0),M:g('cM','the moment',0),steel:s.cSteel,h:g('cH','the beam depth'),b:g('cB','the flange width'),tf:g('cTf','the flange thickness'),tw:g('cTw','the web thickness'),
+      bolt:s.cBolt,grade:s.cGrade,ext,nt:+s.cNt,ns:+s.cNs,w:g('cW','the bolt gauge'),p:g('cP','the bolt pitch'),u:g('cU','the distance to the first inside row'),x:ext?g('cX','the top row height above the beam'):0,ex:ext?g('cEx','the top row edge distance'):0,
+      bp:g('cBp','the plate width'),tp:g('cTp','the plate thickness'),ts:g('cTs','the support thickness'),legF:g('cLf','the flange weld leg'),legW:g('cLw','the web weld leg')};
+    r=connection(q);show('conn')}catch(e){return show('conn',e)}
+  const pc=u=>Number.isFinite(u)?Math.ceil(u*100-1e-6)+'%':'No capacity';
+  dl('conn-dl',[['Listed checks',r.ok?'All pass':'<span class="bad">Not OK</span>'],['Most used',pc(r.worst.u)],['Highest bolt tension',f(Math.max(...r.rows.map(a=>a.F))/2e3,1)+' kN'],['Bottom flange compression',f(r.C/1e3,1)+' kN']]);
+  $('conn-warn').innerHTML=r.warn.map(t=>`<p class="bad">${t}</p>`).join('');
+  $('conn-tb').innerHTML=r.checks.map(c=>`<tr><td>${c.name}<small>${c.ref}</small></td><td class="n">${f(c.E,2)} / ${f(c.R,2)}${c.unit?' '+c.unit:''}</td><td class="n${c.u>1?' bad':''}">${pc(c.u)}${c.u>1?'<br>Fails':''}</td></tr>`).join('');
+  const v=$('conn-svg'),W=v.clientWidth;if(!W)return;
+  const up=q.ext?q.x+q.ex:15,all=up+q.h+15,k=Math.min(300/all,(W*.36)/q.bp),T=74,Y=y=>T+(up+y)*k,H=Math.max(T+all*k+56,Y(q.h)+56);
+  const px=Math.min(W*.27,190),pt=Math.max(6,q.tp*k),st=Math.max(6,q.ts*k),end=Math.min(W*.54,px+230),cx=W-Math.max(q.bp*k/2+14,W*.2),tf=Math.max(3,q.tf*k),mid=Y(q.h/2);
+  let o=text(W/2,22,`${f(q.N)} kN tension, ${f(q.V)} kN shear`)+text(W/2,42,`${f(q.M)} kNm moment`);
+  o+=`<rect x="${px-st}" y="${T-12}" width="${st}" height="${all*k+24}" fill="var(--conc)"/><rect x="${px}" y="${T}" width="${pt}" height="${all*k}" fill="var(--steel)"/>`;
+  o+=`<rect x="${px+pt}" y="${Y(0)}" width="${end-px-pt}" height="${q.h*k}" fill="var(--steel)" opacity=".35"/>`+[0,q.h].map((y,i)=>`<rect x="${px+pt}" y="${Y(y)-(i?tf:0)}" width="${end-px-pt}" height="${tf}" fill="var(--steel)"/>`).join('');
+  if(q.N)o+=line(end-52,mid,end-14,mid,'var(--acc)',3)+`<path d="M${end-4} ${mid}l-11 -6v12z" fill="var(--acc)"/>`;
+  if(q.V)o+=arrow(end-66,mid-24,mid+24,'var(--up)');
+  o+=`<rect x="${cx-q.bp*k/2}" y="${T}" width="${q.bp*k}" height="${all*k}" fill="none" stroke="var(--ink)" stroke-width="2"/><path d="M${cx-q.b*k/2} ${Y(0)}h${q.b*k}v${tf}h${-(q.b-q.tw)*k/2}V${Y(q.h)-tf}h${(q.b-q.tw)*k/2}v${tf}h${-q.b*k}v${-tf}h${(q.b-q.tw)*k/2}V${Y(0)+tf}h${-(q.b-q.tw)*k/2}z" fill="var(--steel)"/>`;
+  let ly=-99;
+  r.rows.forEach(a=>{const y=Y(a.y),t=a.F>1e-6,R=Math.max(3,CODE.size[q.bolt][0]*k/2);
+    o+=line(px-st-7,y,px+pt+7,y,'var(--ink)',4)+[-1,1].map(i=>`<circle cx="${cx+i*q.w*k/2}" cy="${y}" r="${R}" fill="${t?'var(--acc)':'var(--ink)'}"/>`).join('');
+    ly=Math.max(y+5,ly+16);o+=text(px-st-12,ly,t?f(a.F/1e3,1)+' kN':'shear','end')});
+  if(r.C>1)o+=text(px-st-12,Math.max(Y(q.h)+5,ly+16),f(r.C/1e3,1)+' kN','end')+line(px-st-9,Y(q.h)-tf/2,px-st,Y(q.h)-tf/2,'var(--up)',4);
+  o+=text(px,H-14,'side: force per row')+text(cx,H-14,'front');
+  v.setAttribute('viewBox',`0 0 ${W} ${H}`);v.style.height=H+'px';v.innerHTML=o;
+}
+const draw=()=>{drawBeam();drawBolts();drawConn()};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch{}window.claude?.hot?.snapshot?.(()=>s)};
 const change=()=>{save();draw()};
 function fill(){
@@ -156,8 +212,8 @@ ids.forEach(i=>$(i).addEventListener('input',e=>{s[i]=e.target.value;change()}))
 $('loads').addEventListener('input',e=>{s.loads[e.target.dataset.i][e.target.dataset.j]=e.target.value;change()});
 $('loads').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b){s.loads.splice(+b.dataset.del,1);fill();change();$('add').focus()}});
 $('add').onclick=()=>{s.loads.push(['10',String((Number(s.span)||0)/2)]);fill();change();$('p'+(s.loads.length-1)).focus()};
-document.querySelectorAll('.reset').forEach(b=>b.onclick=()=>{const e=example(),k=b.closest('#v-beam')?['span','udl','loads']:ids.slice(2);k.forEach(i=>s[i]=e[i]);fill();change()});
-const route=()=>{const b=location.hash==='#bolts';$('v-beam').hidden=b;$('v-bolts').hidden=!b;document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',(a.hash==='#bolts')===b));draw()};
+document.querySelectorAll('.reset').forEach(b=>b.onclick=()=>{const e=example(),k={'v-beam':[...beamIds,'loads'],'v-bolts':boltIds,'v-conn':connIds}[b.closest('section').id];k.forEach(i=>s[i]=e[i]);fill();change()});
+const route=()=>{const h=['bolts','conn'].find(k=>location.hash==='#'+k)||'beam';['beam','bolts','conn'].forEach(k=>$('v-'+k).hidden=k!==h);document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+h));draw()};
 addEventListener('hashchange',route);route();
 start(window.claude?.hot?.data);window.claude?.hot?.ready?.(start);
 let last=0;const ro=new ResizeObserver(()=>{const w=document.querySelector('main').clientWidth;if(w!==last){last=w;requestAnimationFrame(draw)}});ro.observe(document.querySelector('main'));
