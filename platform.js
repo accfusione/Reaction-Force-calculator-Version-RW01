@@ -14,7 +14,7 @@ const STANDARDS={
     geo:g=>[['Guardrail height at least 1100 mm',g.hg>=1100],['Toe board at least 100 mm high',g.toe>=100],['Platform and stair at least 600 mm wide (800 mm unless use is occasional)',g.B>=600&&g.L>=600],['Stair angle 20° to 45°, or up to 75° as a stepladder',g.angle>=20&&g.angle<=75],[g.angle<=45?'One stair flight up to 4000 mm high':'One stepladder flight up to 3000 mm high',g.H<=(g.angle<=45?4000:3000)]]},
   OSHA:{person:136,name:'OSHA 1910.23(e) mobile ladder stand platform',live:2.4,mass:136,H:.89,at:'rail',edge:.75,point:1.33,rail:.89,line:0,railDown:.89,fos:1.5,fosEmpty:1.3,gG:1.2,gQ:4,gR:1.6,gM:1.11,wheelLive:4,sway:76,cap:0,
     note:'Four times the intended load on frame and wheels, the height limit of 4 times the shortest base side, and the 890 N rail force are from 29 CFR 1910.23(e) and 1910.29(b). The 136 kg (300 lb) minimum rating for each worker is from the American Ladder Institute summary of ANSI A14.7. OSHA gives no side force for overturning; ANSI A14.7 has its own stability tests, which are not included here. The area load, the stability factors and the use of the full rail force for overturning are assumed, and strict.',
-    geo:g=>[['Height up to 4 times the shortest base side',g.H<=4*g.base],['Guardrail height, at least 36 in (915 mm), or 39 in (990 mm) above 10 ft',g.hg>=(g.H>3048?990:915)],['Stair angle up to 60°',g.angle<=60],['Step width at least 16 in (406 mm) and platform width at least 18 in (457 mm)',g.B>=457],['Rated load at least 300 lb (136 kg)',g.mass>=136]]},
+    geo:g=>[['Height up to 4 times the shortest base side',g.H<=4*g.base],['Guardrail height, at least 36 in (915 mm), or 39 in (990 mm) above 10 ft',g.hg>=(g.H>3048?990:915)],['Stair angle up to 60°',g.angle<=60],['Step width at least 16 in (406 mm)',g.B>=406],['Rated load at least 300 lb (136 kg)',g.mass>=136]]},
   AS1657:{name:'AS 1657 loads (Australia, New Zealand)',live:2.5,mass:200,H:.6,at:'rail',edge:.75,point:1.1,rail:.6,line:.35,railDown:.6,fos:1.5,fosEmpty:1.3,gG:1.2,gQ:1.5,gR:1.5,gM:1.11,wheelLive:1,sway:100,cap:0,
     note:'2.5 kPa, 1.1 kN point load, and 600 N or 0.35 kN/m on the guardrail are AS 1657 figures from a published guide to the 2013 edition. AS 1657 covers fixed platforms and gives no overturning factor for mobile ones, so the stability factors and the use of the 600 N for overturning are assumed.',
     geo:g=>[['Platform at least 600 mm wide',Math.min(g.L,g.B)>=600],['Guardrail height at least 900 mm',g.hg>=900],['Stair angle 20° to 45°',g.angle>=20&&g.angle<=45]]}
@@ -150,14 +150,16 @@ function stability(m,act,c,mass){
     const wind=Math.abs(n[0])*act.wind[0].F*act.wind[0].z+Math.abs(n[1])*act.wind[1].F*act.wind[1].z,tilt=c.tilt/100*act.W*(act.cog[2]-m.floor);
     const worst=corners.reduce((u,v)=>d(v)<d(u)?v:u),dG=d(act.cog);
     const use=(P,withH)=>{let st=0,ot=0;const add=(w,dd)=>dd>0?st+=w*dd:ot-=w*dd;add(act.W,dG);add(P,d(worst));
-      const wp=P?q*STEEL_AIR.person*(hd+1000):0,side=wind+wp+tilt+(P?c.tilt/100*P*hd:0);return{st,ot:ot+side+(withH?c.H*1000*zH:0),tip:Math.max(0,(st-ot-side)/zH)}};
+      const wp=P?q*STEEL_AIR.person*(hd+1000):0,side=wind+wp+tilt+(P?c.tilt/100*P*hd:0);return{P,wp,st,ot:ot+side+(withH?c.H*1000*zH:0),tip:Math.max(0,(st-ot-side)/zH)}};
     const loads=[c.edge*1000,mass*G0],occ=loads.map(P=>use(P,true)).reduce((a,b)=>b.st/b.ot<a.st/a.ot?b:a),empty=use(0,false);
     const f=x=>x.ot>1e-6?x.st/x.ot:Infinity;
     let step=null;if(m.stair){const ds=Math.min(...m.stair.map(d));if(ds<0)step=act.W*Math.max(0,dG)/(mass*G0*-ds+tilt+wind)}
     // Loads placed by the user, without the side force of the standard. Where such a load would help, it is ignored.
     let own=null;if(m.own){let ot=wind+tilt;for(const {p,F} of m.own.raw){ot+=Math.max(0,F[0]*n[0]+F[1]*n[1])*(p[2]-m.floor)+Math.max(0,F[2]*d(p))}const st=act.W*Math.max(0,dG);ot+=act.W*Math.max(0,-dG);own={st,ot}}
     const V=act.W+Math.min(...loads),need=Math.max(0,c.fos*occ.ot-occ.st,own?c.fos*own.ot-own.st:0);
-    return{name:names(n),n,arm:dG,occ:Math.min(f(occ),own?f(own):Infinity),std:f(occ),own:own?f(own):null,empty:f(empty),step,tipUser:occ.tip/1000,tipEmpty:empty.tip/1000,ballast:need?need/(Math.max(1,d(centre))*G0):0,wider:need/V*(names(n)==='Sideways'?2:1),ok:Math.min(f(occ),own?f(own):Infinity)>=c.fos-1e-9&&f(empty)>=c.fosEmpty-1e-9&&(step===null||step>=c.fos-1e-9),st:occ.st,ot:occ.ot};
+    return{name:names(n),n,arm:dG,occ:Math.min(f(occ),own?f(own):Infinity),std:f(occ),own:own?f(own):null,empty:f(empty),step,tipUser:occ.tip/1000,tipEmpty:empty.tip/1000,ballast:need?need/(Math.max(1,d(centre))*G0):0,wider:need/V*(names(n)==='Sideways'?2:1),ok:Math.min(f(occ),own?f(own):Infinity)>=c.fos-1e-9&&f(empty)>=c.fosEmpty-1e-9&&(step===null||step>=c.fos-1e-9),st:occ.st,ot:occ.ot,
+      // The numbers behind the result, for the report. Moments in N mm, distances in mm.
+      work:{P:occ.P,dP:d(worst),windM:wind,windP:occ.wp,tiltW:tilt,tiltP:c.tilt/100*occ.P*hd,sideM:c.H*1000*zH,emptyWind:wind,emptySt:empty.st,emptyOt:empty.ot,own:m.own?{...own,loads:m.own.raw.map(({p,F})=>({p,F,h:Math.max(0,F[0]*n[0]+F[1]*n[1])*(p[2]-m.floor),v:Math.max(0,F[2]*d(p))}))}:null}};
   });
   const by={};edges.forEach(e=>{const o=by[e.name],k=x=>Math.min(x.occ/c.fos,x.empty/c.fosEmpty,(x.step??Infinity)/c.fos);if(!o||k(e)<k(o))by[e.name]=e});
   const xs=h.map(p=>p[0]),ys=h.map(p=>p[1]),bx=Math.max(...xs)-Math.min(...xs),bY=Math.max(...ys)-Math.min(...ys);
@@ -175,22 +177,22 @@ function wheels(m,act,c,mass){
       if(next.length===on.length&&next.every((v,i)=>v===on[i]))return P.map((_,i)=>on.includes(i)?all[i]:0);on=next}
     return null};
   const self=solve(act.W,act.cog[0],act.cog[1],0,0),Qu=c.live/1000*act.A,Qm=mass*G0,lam=c.wheelLive;
-  let max=0,lifts=0,where='',tips=0;const rmax=P.map(()=>0);
+  let max=0,lifts=0,where='',tips=0,work=null;const rmax=P.map(()=>0);
   const pos=[['load spread over the deck',(x0+x1)/2,(y0+y1)/2,Math.max(Qu,Qm)],...[[x0+s,y0+s],[x1-s,y0+s],[x1-s,y1-s],[x0+s,y1-s]].map(p=>['load at a deck corner',...p,Qm])];
   if(m.stair)m.stair.forEach(p=>pos.push(['load at the stair foot',...p,Qm]));
   const dirs=[[0,0],[1,0],[-1,0],[0,1],[0,-1]],q=c.wind/1000;
   for(const [t,x,y,Q0] of pos)for(const d of dirs){const Q=Q0*(d[0]||d[1]?1:lam),V=act.W+Q,H=t.includes('stair')?0:c.H*1000*zH,w=k=>act.wind[k].F*act.wind[k].z+q*STEEL_AIR.person*(hd+1000);
     const r=solve(V,(act.W*act.cog[0]+Q*x)/V,(act.W*act.cog[1]+Q*y)/V,d[0]*(H+w(0)),d[1]*(H+w(1)));
     const R=r?Math.max(...r):V/2;if(!r)tips++;else{r.forEach((v,i)=>rmax[i]=Math.max(rmax[i],v));if(r.some(v=>v===0))lifts++}
-    if(R>max){max=R;where=t+(d[0]||d[1]?' with side force':'')}}
+    if(R>max){max=R;work={r,V,Q,at:[x,y],M:d.map((v,k)=>v*(H+w(k)))};where=t+(d[0]||d[1]?' with side force':'')}}
   let ownH=0,ownV=0;if(m.own){const sum=g=>m.own.raw.reduce((a,l)=>a+g(l),0);ownV=Math.max(0,-sum(l=>l.F[2]));ownH=Math.hypot(sum(l=>l.F[0]),sum(l=>l.F[1]));
     for(const Q of [0,Math.max(Qu,Qm)]){const P0=-sum(l=>l.F[2])*lam,V=act.W+P0+Q*lam;if(V<=0){tips++;continue}const mo=k=>sum(l=>-l.F[2]*lam*l.p[k]+l.F[k]*(l.p[2]-m.floor)),r=solve(V,(act.W*act.cog[0]+Q*lam*(x0+x1)/2+mo(0))/V,(act.W*act.cog[1]+Q*lam*(y0+y1)/2+mo(1))/V,0,0);
-      const R=r?Math.max(...r):V/2;if(!r)tips++;else{r.forEach((v,i)=>rmax[i]=Math.max(rmax[i],v));if(r.some(v=>v===0))lifts++}if(R>max){max=R;where='the loads you placed'+(Q?' and the full platform load':'')}}}
+      const R=r?Math.max(...r):V/2;if(!r)tips++;else{r.forEach((v,i)=>rmax[i]=Math.max(rmax[i],v));if(r.some(v=>v===0))lifts++}if(R>max){max=R;work={r,V,Q:Q*lam,own:P0,at:[(x0+x1)/2,(y0+y1)/2],M:[0,1].map(mo),byOwn:true};where='the loads you placed'+(Q?' and the full platform load':'')}}}
   const total=act.W+lam*(Math.max(Qu,Qm)+ownV),rule=total/Math.max(1,n-1),design=Math.max(max,rule)*c.margin,need=design/G0;
   const steps=[50,75,100,125,150,200,250,300,350,400,500,600,750,1000,1250,1500,2000,3000,5000],size=steps.find(v=>v>=need)||Math.ceil(need/1000)*1000;
   const dia=size<=75?100:size<=150?125:size<=300?150:size<=600?200:250;
   const Hs=(Math.max(c.H*1000,ownH)+Math.max(act.wind[0].F,act.wind[1].F)+q*STEEL_AIR.person);
-  return{n,self,rmax,max,where,rule,need,size,dia,lifts,tips,brake:Hs/n,mu:Hs/(act.W+c.edge*1000),P};
+  return{n,self,rmax,max,where,rule,need,size,dia,lifts,tips,brake:Hs/n,mu:Hs/(act.W+c.edge*1000),P,work,total,Hs};
 }
 
 // Strength and stiffness of the frame
@@ -221,7 +223,7 @@ function strength(m,secs,mat,act,c,mass,only){
   let acr=Infinity;const best=m.members.map(()=>({u:0,t:''}));let tips=0;
   const base=F.run(S,cases[0].l);acr=only&&only.acr>15?only.acr:F.critical(S,base);gov.acr=acr;const k=c.code&&c.code!=='EC3'?.8:acr>=10?0:1; // US codes: always amplify, with 0.8 of the stiffness
   const amp=!k||acr===Infinity?1:k*acr>1.05?1/(1-1/(k*acr)):Infinity;
-  cases.forEach((k,ci)=>{if(only&&!only.c.has(ci))return;let r=F.run(S,k.l);if(r.tips)tips++;F.forces(S,r).forEach((st,i)=>{if(m.members[i].fixed)return;const b=F.checkMember(secs[i],mat,m.members[i].Lb||m.members[i].L,st,c.gM,amp,c.code);if(b.u>best[i].u||!Number.isFinite(b.u))best[i]={...b,t:k.t,ci}})});
+  cases.forEach((k,ci)=>{if(only&&!only.c.has(ci))return;let r=F.run(S,k.l);if(r.tips)tips++;F.forces(S,r).forEach((st,i)=>{if(m.members[i].fixed)return;const b=F.checkMember(secs[i],mat,m.members[i].Lb||m.members[i].L,st,c.gM,amp,c.code);if(b.u>best[i].u||!Number.isFinite(b.u))best[i]={...b,t:k.t,ci,amp}})});
   // Service checks: deck sag against span / 200, guardrail movement relative to the deck
   const z=(u,v,k)=>u[S.dof(v,k)],bend=(ids,u)=>{const ends=chain(m,ids);if(!ends)return 0;const A=m.nodes[ends[0]],L=len(sub(m.nodes[ends[1]],A)),a=z(u,ends[0],2),b=z(u,ends[1],2);let w=0;
     ids.forEach(i=>[m.members[i].a,m.members[i].b,S.mid[i]].forEach(v=>{const t=len(sub(S.nodes[v],A))/L;w=Math.max(w,Math.abs(z(u,v,2)-a-(b-a)*t))}));return w/L};
@@ -237,6 +239,11 @@ function strength(m,secs,mat,act,c,mass,only){
 function chain(m,ids){const n={};ids.forEach(i=>{const k=m.members[i];n[k.a]=(n[k.a]||0)+1;n[k.b]=(n[k.b]||0)+1});const e=Object.keys(n).filter(v=>n[v]===1).map(Number);return e.length===2?e:null}
 
 const START={Legs:2,Guardrail:1,Bracing:0,'Deck beams':1,'Stair stringers':2,'Base frame':2};
+// Overturning and wheels only, with given sizes for each group: quick trials for the report
+function check(m,c,mass,opt,ix){
+  const lib=F.SECTIONS[opt.family],mat=F.MATERIALS[opt.mat],secs=m.members.map(k=>k.fixed?lib[Math.max(4,ix['Base frame']??4)]:opt.found&&k.d&&opt.pick?.[k.g]===undefined?F[k.shape||'round'](k.d,Math.min(k.t||opt.wall,k.d*.45)):lib[ix[k.g]??0]),act=actions(m,secs,mat,c);
+  return{act,st:stability(m,act,c,mass),wh:wheels(m,act,c,mass)};
+}
 // family: 'round' or 'square'; pickSec: {group: index} for sizes the user fixed
 const CODES={EC3:'Eurocode 3 and 9',AISC:'AISC 360 (LRFD)',AISI:'AISI S100 cold-formed (LRFD)'};
 function design(m,c,mass,opt){
@@ -279,6 +286,6 @@ function rating(d,c,cap,wheelCap){
   return{mass:lo*10,limit}};
   const a=search();if(!a.mass||full(a.mass))return a;quick=false;return search();
 }
-return{STANDARDS,CODES,connect,generate,finish,place,hull,actions,stability,wheels,strength,design,rating,START};
+return{STANDARDS,CODES,connect,generate,finish,place,hull,actions,stability,wheels,strength,design,check,rating,START};
 })(typeof module!=='undefined'?require('./frame.js'):FRAME);
 if(typeof module!=='undefined')module.exports=PLATFORM;

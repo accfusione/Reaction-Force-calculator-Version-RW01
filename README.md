@@ -14,6 +14,8 @@ In **Settings → Pages**, choose **Deploy from a branch**, then **main** and **
 
 - `frame.js`: 3D frame analysis, materials and tube sizes.
 - `platform.js`: standards and their values (`STANDARDS`), platform geometry, overturning, wheels, sizing and rating.
+- `report.js`: the calculation report, with the formulas, the numbers in them, and what is needed to pass. `remedies` calculates every suggestion again before it is shown.
+- `resources.js`: clauses and formulas for the Resources menu, each with how it was checked. Change it when a rule in the code changes.
 - `model-import.js`: turns 3D models into tube members, and writes DXF and STL.
 - `iam-import.js`: reads the 3D display that Inventor saves inside an assembly file. This is an unofficial reading of Autodesk's format, so other Inventor versions may differ.
 - `sat-import.js`: reads ACIS SAT text files.

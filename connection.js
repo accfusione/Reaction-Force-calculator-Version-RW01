@@ -110,7 +110,7 @@ function connection(q){
   const worst=checks.reduce((a,c)=>c.u>a.u?c:a);
   return{rows,C,checks,warn,worst,ok:worst.u<=1&&!warn.length,n,e,m,mx,FtRd,FvRd,FbRd};
 }
-// AISC 360 LRFD checks on the same row forces. Clause numbers are AISC 360-16 and 360-22.
+// AISC 360 LRFD checks on the same row forces. Clause numbers are AISC 360-22.
 const AISC={
   E:200000,FEXX:482, // E70 electrodes
   bolt:{A325:[620,372],A490:[780,457]}, // Fnt, Fnv with threads in the shear plane; other grades use 0.75 and 0.45 Fu
@@ -126,7 +126,7 @@ function aiscChecks(q,{rows,C,e,m,mx}){
   const st=CODE.steel[q.steel],{h,b:bf,tw,tf,bp,tp,ts,w,u,x,ex,ext}=q,N=q.N*1e3,V=q.V*1e3,M=q.M*1e6,d=CODE.size[q.bolt][0],dh=AISC.hole[q.bolt],Ab=Math.PI*d*d/4,[Fnt,Fnv]=AISC.bolt[q.grade]||[.75*CODE.bolt[q.grade].fub,.45*CODE.bolt[q.grade].fub],Fu=st.fu,n=2*rows.length;
   const checks=[],add=(name,E,R,unit,ref)=>checks.push({name,E,R,unit,ref,u:R>0?E/R:E>0?Infinity:0});
   const frv=V/(n*Ab),Fnt2=Math.max(0,Math.min(Fnt,1.3*Fnt-Fnt/(.75*Fnv)*frv)),B=.75*Fnt2*Ab,top=Math.max(...rows.map(r=>r.F))/2;
-  add('Bolt tension with shear, worst bolt',top/1e3,B/1e3,'kN','J3.6, J3.7');
+  add('Bolt tension with shear, worst bolt',top/1e3,B/1e3,'kN','J3.8');
   let pr={u:-1},web={u:-1};const kr=(i)=>`row ${i+1}`;
   rows.forEach((r,i)=>{if(r.F<1e-6)return;
     // Plate length that works with one bolt: 45 degree spread, stopped by the plate edge, next row or beam flange

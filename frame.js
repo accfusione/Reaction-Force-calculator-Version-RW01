@@ -134,16 +134,17 @@ function critical(S,r){
   return mu-shift>1e-9?1/(mu-shift):Infinity;
 }
 
-// EN 1993-1-1 style elastic check: section stress and flexural buckling with linear interaction
+// EN 1993-1-1 style elastic check: section stress and flexural buckling with linear interaction.
+// Aluminium uses a material factor of at least 1.1, EN 1999-1-1 clause 6.1.3.
 function checkMember(sec,mat,L,st,gM,amp=1,code='EC3'){
   if(code!=='EC3')return checkUS(sec,mat,L,st,amp,code);
-  const fd=mat.f/gM;let best={u:0,stress:0,why:'stress'},Nc=0,M=0;
+  const fd=mat.f/(mat.alu?Math.max(gM,1.1):gM);let best={u:0,stress:0,why:'stress'},Nc=0,M=0;
   for(const p of st){const m=amp*(sec.shape==='round'?Math.hypot(p.My,p.Mz):Math.abs(p.My)+Math.abs(p.Mz));
     const s=Math.abs(p.N)/sec.A+m/sec.W,t=2*p.V/sec.A+p.T/sec.Wt,vm=Math.hypot(s,Math.sqrt(3)*t);
-    if(vm/fd>best.u)best={u:vm/fd,stress:vm,why:'stress'};Nc=Math.max(Nc,-p.N);M=Math.max(M,m)}
+    if(vm/fd>best.u)best={u:vm/fd,stress:vm,why:'stress',at:{N:p.N,M:m,V:p.V,T:p.T,s,t}};Nc=Math.max(Nc,-p.N);M=Math.max(M,m)}
   if(Nc>0){const Ncr=Math.PI**2*mat.E*sec.I/L**2,lam=Math.sqrt(sec.A*mat.f/Ncr),ph=.5*(1+mat.c*(lam-(mat.c<.4?.1:.2))+lam*lam),chi=lam<=.2?1:Math.min(1,1/(ph+Math.sqrt(ph*ph-lam*lam)));
-    const u=Nc>=Ncr?Infinity:Nc/(chi*sec.A*fd)+M/(1-Nc/Ncr)/(sec.W*fd);if(u>best.u)best={...best,u,why:'buckling'}}
-  return{...best,Nc,M};
+    const u=Nc>=Ncr?Infinity:Nc/(chi*sec.A*fd)+M/(1-Nc/Ncr)/(sec.W*fd);if(u>best.u)best={...best,u,why:'buckling',buck:{Ncr,lam,chi}}}
+  return{...best,Nc,M,fd};
 }
 // AISC 360 and AISI S100, LRFD, for round and square tubes. Returns the design strengths of one member.
 function usStrength(sec,mat,L,code){
@@ -180,7 +181,7 @@ function checkUS(sec,mat,L,st,amp,code){
     if(code==='AISC'){const k=P?a:T/c.Pt;u=k>=.2?k+8/9*m:k/2+m} // H1-1
     else u=T?Math.max(T/c.Pt+M/c.Mt,m):a+m; // H1.1 and H1.2
     const v=p.V/c.Vc+p.T/c.Tc;u=Math.max(u+v*v,v); // AISC H3-6; used for AISI too
-    if(!(u<=best.u))best={...best,u,why:P&&a>.02&&c.Fn<.95*mat.f?'buckling':'strength'}}
+    if(!(u<=best.u))best={...best,u,at:{N:p.N,M,V:p.V,T:p.T,B},c,why:P&&a>.02&&c.Fn<.95*mat.f?'buckling':'strength'}}
   return{...best,stress:top,Nc};
 }
 return{usStrength,G0,MATERIALS,SECTIONS,round,square,build,run,forces,critical,checkMember,gauss,vec:{sub,dot,len,cross,unit}};
