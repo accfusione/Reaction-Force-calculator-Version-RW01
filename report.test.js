@@ -37,13 +37,13 @@ test('every suggestion against overturning really passes',()=>{
 });
 test('weak members, small wheels and limits each get an answer',()=>{
   const q=make({wheelCap:75,B:900,L:1400},[],{pick:{'Deck beams':0,Guardrail:0,Legs:0}});q.o.wheelCap=75;q.ok=false;assert.ok(!q.d.r.ok);
-  const a=R.remedies(q),t=a.map(x=>x.t+' '+text(x.items.join(' '))).join(' | ');assert.match(t,/Member strength|Member stiffness/);assert.match(t,/Use at least/);assert.match(t,/Use wheels rated for at least/);assert.match(t,/The platform is 1,400 x 900 mm now/);assert.ok(q.sizes().r.ok);
+  const a=R.remedies(q),t=a.map(x=>x.t+' '+text(x.items.join(' '))).join(' | ');assert.match(t,/Member strength|Member stiffness/);assert.match(t,/Section needed/);assert.match(t,/Use wheels rated for at least/);assert.match(t,/The platform is 1,400 x 900 mm now/);assert.ok(q.sizes().r.ok);
 });
 test('a full report has every part and no missing values, for every standard and code',()=>{
   for(const std in P.STANDARDS)for(const code of ['EC3','AISC','AISI']){const q=make({std,c:{code,...(code==='EC3'?{}:{gG:1.2,gQ:1.6,gR:1.6})}});const h=R.build({...q,info:{title:'A <b>'}});
-    assert.doesNotMatch(h,/NaN|undefined|null|\[object/,std+code);for(const s of ['Result','What is needed to pass','Input','Overturning','Loads on the wheels','Member strength','User rating'])assert.ok(h.includes('. '+s+'</h2>'),s);assert.ok(h.includes('A &#60;b&#62;'))}
+    assert.doesNotMatch(h,/NaN|undefined|null|\[object/,std+code);for(const s of ['Result','Corrective measures needed to pass','Input','Overturning','Wheel reactions','Member verification','Dimensional limits in the standard','Rated load','Terms and symbols','Scope and limitations'])assert.ok(h.includes('. '+s+'</h2>'),s);assert.ok(h.includes('A &#60;b&#62;'))}
 });
-test('aluminium uses a material factor of at least 1.1',()=>{
+test('aluminium uses a partial factor for material of at least 1.1',()=>{
   const s=F.SECTIONS.round[3],mat=F.MATERIALS['Aluminium 6082-T6, clamped'],st=[{N:1000,V:0,T:0,My:1e5,Mz:0}];near(F.checkMember(s,mat,1000,st,1).u,(1000/s.A+1e5/s.W)/(250/1.1));near(F.checkMember(s,mat,1000,st,1.25).u,(1000/s.A+1e5/s.W)/200);
 });
 
@@ -54,8 +54,18 @@ test('the Resources menu covers every clause that the connection checks show, an
   assert.doesNotMatch(RES.html(),/undefined/);assert.match(RES.html('zzz'),/Nothing matches/);
 });
 
-test('the report names the resisting, overturning and resultant moment, and points out a missing side force',()=>{
+test('the report names the resisting, overturning and resultant moment, and points out a missing horizontal force',()=>{
   const q=make(),e=q.d.st.all.reduce((a,b)=>b.std<a.std?b:a),h=text(R.build(q)),k=v=>(+(v/1e6).toFixed(3)).toString();
-  for(const s of ['Resisting moment','Overturning moment','Resultant moment'])assert.ok(h.includes(s),s);assert.ok(h.includes(`${k(e.st)} − ${k(e.ot)} ${k(R.diff(e.st,e.ot))} kNm`));assert.doesNotMatch(h,/No side force is included/);
-  const z=text(R.build(make({c:{H:0}})));assert.match(z,/No side force is included/);assert.match(z,/no side force/);assert.match(text(R.build(make({c:{H:.1}}))),/less than the 0.3 kN/);
+  for(const s of ['Resisting moment','Overturning moment','Resultant moment'])assert.ok(h.includes(s),s);assert.ok(h.includes(`${k(e.st)} − ${k(e.ot)} ${k(R.diff(e.st,e.ot))} kNm`));assert.doesNotMatch(h,/No horizontal force is included/);
+  const z=text(R.build(make({c:{H:0}})));assert.match(z,/No horizontal force is included/);assert.match(z,/no horizontal force/);assert.match(text(R.build(make({c:{H:.1}}))),/less than the 0.3 kN/);
+});
+
+test('one standard name for each thing: no old names in the app or the report, and every term is explained',()=>{
+  const old=/side forces?\b|tipping line|overturning factor|user rating|rated mass|handrail push|wheel spacing|point load\b|floor slope|platform weight|extra (?:fixed )?weight|deck sags?\b|material factor|guardrail movement|most used|used now/i,fs=require('fs'),RES=require('./resources.js');
+  for(const n of ['platform.js','mobile.js','report.js','index.html'])assert.doesNotMatch(fs.readFileSync(__dirname+'/'+n,'utf8'),old,n);
+  assert.doesNotMatch(text(JSON.stringify(RES.G)),old);
+  const names=RES.TERMS.flatMap(g=>g[1].map(t=>{assert.equal(t.length,6,t[0]);assert.ok(t.every(x=>x),t[0]);return t[0]}));assert.equal(new Set(names).size,names.length);
+  const h=text(RES.html());for(const n of names)assert.ok(h.includes(n),n);assert.match(text(RES.html('stabilising')),/Resisting moment/);assert.doesNotMatch(RES.html('stabilising'),/Rated load/);
+  const r=text(R.build(make({H:4000,c:{H:.6}}))).split('Terms and symbols')[0]; // that table lists the other names on purpose
+  assert.doesNotMatch(r,old);assert.doesNotMatch(r,/Sideways|Backward/);
 });
