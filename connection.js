@@ -3,8 +3,9 @@
 // Units inside: N and mm. Inputs: kN, kNm, mm. Clause numbers are EN 1993-1-8:2005 unless noted.
 const CODE={
   name:'EN 1993-1-8:2005',gM0:1.0,gM2:1.25,
-  steel:{S235:{fy:t=>t<=16?235:225,fu:360,bw:.8},S275:{fy:t=>t<=16?275:265,fu:410,bw:.85},S355:{fy:t=>t<=16?355:345,fu:470,bw:.9}}, // EN 10025-2, up to 40 mm
-  bolt:{'4.6':{fub:400,av:.6},'5.6':{fub:500,av:.6},'8.8':{fub:800,av:.6},'10.9':{fub:1000,av:.5}}, // av: threads in the shear plane
+  steel:{S235:{fy:t=>t<=16?235:225,fu:360,bw:.8},S275:{fy:t=>t<=16?275:265,fu:410,bw:.85},S355:{fy:t=>t<=16?355:345,fu:470,bw:.9},
+    A36:{fy:()=>250,fu:400,bw:.85},A992:{fy:()=>345,fu:450,bw:.9}}, // EN 10025-2, up to 40 mm
+  bolt:{'4.6':{fub:400,av:.6},'5.6':{fub:500,av:.6},'8.8':{fub:800,av:.6},'10.9':{fub:1000,av:.5},A325:{fub:800,av:.6},A490:{fub:1000,av:.5}}, // av: threads in the shear plane
   size:{M12:[12,13,84.3,18],M16:[16,18,157,24],M20:[20,22,245,30],M22:[22,24,303,34],M24:[24,26,353,36],M27:[27,30,459,41],M30:[30,33,561,46]} // d, hole, As, spanner size
 };
 
@@ -51,6 +52,8 @@ function connection(q){
   const {F,C}=rowForces(rows,N,M,(h-tf)/2);
   rows.forEach((r,i)=>r.F=F[i]);
 
+  if(q.code==='AISI'&&Math.min(tp,ts,tf,tw)<=4.76)fail('AISI S100 has its own rules for connected parts of 4.76 mm or thinner, and they are not included here. Use thicker parts.');
+  if(q.code==='AISC'||q.code==='AISI')return aiscChecks(q,{rows,C,e,m,mx});
   const fyp=st.fy(tp),fys=st.fy(ts),fyf=st.fy(tf),fyw=st.fy(tw),fu=st.fu,n=2*rows.length;
   const FvRd=b.av*b.fub*As/gM2,FtRd=.9*b.fub*As/gM2;                                   // Table 3.4
   const dm=sp*(1+2/Math.sqrt(3))/2,BpRd=.6*Math.PI*dm*Math.min(tp,ts)*fu/gM2;
@@ -107,4 +110,45 @@ function connection(q){
   const worst=checks.reduce((a,c)=>c.u>a.u?c:a);
   return{rows,C,checks,warn,worst,ok:worst.u<=1&&!warn.length,n,e,m,mx,FtRd,FvRd,FbRd};
 }
-if(typeof module!=='undefined')module.exports={CODE,connection,rowForces,tstub};
+// AISC 360 LRFD checks on the same row forces. Clause numbers are AISC 360-16 and 360-22.
+const AISC={
+  E:200000,FEXX:482, // E70 electrodes
+  bolt:{A325:[620,372],A490:[780,457]}, // Fnt, Fnv with threads in the shear plane; other grades use 0.75 and 0.45 Fu
+  hole:{M12:14,M16:18,M20:22,M22:24,M24:27,M27:30,M30:33},edge:{M12:15,M16:22,M20:26,M22:28,M24:30,M27:34,M30:38}, // Tables J3.3M and J3.4M
+  minWeld:t=>t<=6?3:t<=13?5:t<=19?6:8 // Table J2.4
+};
+// AISC Manual Part 9: share of the bolt strength B that is left after prying. a: bolt to plate edge, b: bolt to web or flange face
+function prying(B,b,a,p,d,dh,t,Fu){
+  const b1=b-d/2,a1=Math.min(a,1.25*b)+d/2,rho=b1/a1,del=1-dh/p,tc=Math.sqrt(4*B*b1/(.9*p*Fu)),al=((tc/t)**2-1)/(del*(1+rho));
+  return al<0?1:Math.min(1,(t/tc)**2*(1+del*Math.min(1,al)));
+}
+function aiscChecks(q,{rows,C,e,m,mx}){
+  const st=CODE.steel[q.steel],{h,b:bf,tw,tf,bp,tp,ts,w,u,x,ex,ext}=q,N=q.N*1e3,V=q.V*1e3,M=q.M*1e6,d=CODE.size[q.bolt][0],dh=AISC.hole[q.bolt],Ab=Math.PI*d*d/4,[Fnt,Fnv]=AISC.bolt[q.grade]||[.75*CODE.bolt[q.grade].fub,.45*CODE.bolt[q.grade].fub],Fu=st.fu,n=2*rows.length;
+  const checks=[],add=(name,E,R,unit,ref)=>checks.push({name,E,R,unit,ref,u:R>0?E/R:E>0?Infinity:0});
+  const frv=V/(n*Ab),Fnt2=Math.max(0,Math.min(Fnt,1.3*Fnt-Fnt/(.75*Fnv)*frv)),B=.75*Fnt2*Ab,top=Math.max(...rows.map(r=>r.F))/2;
+  add('Bolt tension with shear, worst bolt',top/1e3,B/1e3,'kN','J3.6, J3.7');
+  let pr={u:-1},web={u:-1};const kr=(i)=>`row ${i+1}`;
+  rows.forEach((r,i)=>{if(r.F<1e-6)return;
+    // Plate length that works with one bolt: 45 degree spread, stopped by the plate edge, next row or beam flange
+    const up=rows[i-1]&&!rows[i-1].out?(r.y-rows[i-1].y)/2:r.y-tf,dn=rows[i+1]?(rows[i+1].y-r.y)/2:h-tf-r.y,b=r.out?x:(w-tw)/2,p=r.out?Math.min(b,w/2)+Math.min(b,e):Math.min(b,up)+Math.min(b,dn);
+    const R=2*B*prying(B,b,r.out?ex:e,p,d,dh,tp,Fu),c={E:r.F/1e3,R:R/1e3,u:R>0?r.F/R:Infinity,k:kr(i)};if(c.u>pr.u)pr=c;
+    if(!r.out){const W=.9*st.fy(tw)*tw*p,g={E:r.F/1e3,R:W/1e3,u:r.F/W,k:kr(i),q:r.F/p};if(g.u>web.u)web=g}});
+  if(pr.u>=0)add(`End plate bending with prying, ${pr.k}`,pr.E,pr.R,'kN','Manual Part 9');
+  if(web.u>=0)add(`Beam web in tension, ${web.k}`,web.E,web.R,'kN','J4.1');
+  const rv=.75*Fnv*Ab,gaps=rows.slice(1).map((r,i)=>r.y-rows[i].y),s=Math.min(Infinity,...gaps),e1=ext?ex:u;
+  const bear=(t,lc)=>.75*Math.min(2.4*d*t*Fu,1.2*lc*t*Fu),rb=Math.min(bear(tp,Math.min(e1-dh/2,s-dh)),bear(ts,s-dh));
+  add('Bolt shear',V/1e3,n*rv/1e3,'kN','J3.7');add('Bolt bearing and tear-out',V/1e3,n*Math.max(0,Math.min(rb,rv))/1e3,'kN','J3.11');
+  const hw=h-2*tf,Fyw=st.fy(tw),Fyf=st.fy(tf),lam=hw/tw,q1=Math.sqrt(AISC.E/Fyw),lim=1.1*Math.sqrt(5.34)*q1,Vn=(lam<=2.24*q1?1:.9)*.6*Fyw*h*tw*Math.min(1,lim/lam);
+  const Z=bf*tf*(h-tf)+tw*hw*hw/4,Fy=Math.min(Fyf,Fyw),Mc=.9*Fy*Z,Pc=.9*Fy*(2*bf*tf+hw*tw),a=N/Pc;
+  add('Beam flange in compression',C/1e3,Mc/(h-tf)/1e3,'kN','F2.1');add('Beam web shear',V/1e3,Vn/1e3,'kN','G2.1');
+  add('Beam section, tension plus moment',a>=.2?a+8/9*M/Mc:a/2+M/Mc,1,'','H1.2');
+  const fw=.75*.6*AISC.FEXX*.707,Tf=Math.min(M/(h-tf)+N/2,.9*Fyf*bf*tf);
+  add('Flange weld',Tf/1e3,Math.max(0,q.legF*fw*(2*bf-tw-4*q.legF))/1e3,'kN','J2.4');add('Web weld, per mm',Math.hypot(V/hw,web.q||0)/1e3,2*q.legW*fw/1e3,'kN/mm','J2.4');
+  const warn=[],min=(v,k,t)=>{if(v<k-1e-9)warn.push(`${t} is ${+v.toFixed(1)} mm; the minimum is ${+k.toFixed(1)} mm.`)},ed=AISC.edge[q.bolt];
+  min(e,ed,'Bolt distance to the side of the plate');if(ext)min(ex,ed,'Top row distance to the plate edge');min(s,8/3*d,'Smallest spacing between rows');min(w,8/3*d,'Bolt gauge');
+  min(q.legF,AISC.minWeld(Math.min(tf,tp)),'Flange weld leg');min(q.legW,AISC.minWeld(Math.min(tw,tp)),'Web weld leg');
+  if(bf/2/tf>.38*Math.sqrt(AISC.E/Fyf)||lam>3.76*q1)warn.push('This beam is not compact, so its moment strength is less than shown. Check it separately.');
+  const worst=checks.reduce((a,c)=>c.u>a.u?c:a);
+  return{rows,C,checks,warn,worst,ok:worst.u<=1&&!warn.length,n,e,m,mx,B,rv,Fnt2};
+}
+if(typeof module!=='undefined')module.exports={AISC,prying,CODE,connection,rowForces,tstub};

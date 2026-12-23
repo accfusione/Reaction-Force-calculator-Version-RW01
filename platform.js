@@ -6,12 +6,15 @@ const STANDARDS={
   EN131:{name:'EN 131-7 mobile ladder with platform',live:1.5,mass:150,H:.3,at:'deck',edge:.75,point:1.5,rail:.3,line:0,railDown:.3,fos:1.5,fosEmpty:1.3,gG:1.35,gQ:1.5,gR:1.5,gM:1,wheelLive:1,sway:35,cap:150,
     note:'150 kg total and one person, 300 N at the platform edge, and 750 N vertical load are EN 131-7:2013 figures from a published summary. The area load, 1.5 kN point load, guardrail force and factors are assumed.',
     geo:g=>[['Platform height up to 5 m',g.H<=5000],['Platform area up to 1 m², sides 400 to 1000 mm',g.L*g.B<=1e6&&Math.min(g.L,g.B)>=400&&Math.max(g.L,g.B)<=1000],['Guardrail height 950 to 1100 mm',g.hg>=950&&g.hg<=1100],['Stair angle 45° to 75°',g.angle>=45&&g.angle<=75]]},
-  EN1004:{name:'EN 1004 mobile access tower',live:2,mass:200,H:.3,at:'deck',edge:.75,point:1.5,rail:.3,line:0,railDown:1.25,fos:1.5,fosEmpty:1.3,gG:1.5,gQ:1.5,gR:1.5,gM:1.1,wheelLive:1,sway:35,cap:0,
+  EN1004:{name:'EN 1004 mobile access tower',live:2,mass:150,H:.3,at:'deck',edge:.75,point:1.5,rail:.3,line:0,railDown:1.25,fos:1.5,fosEmpty:1.3,gG:1.5,gQ:1.5,gR:1.5,gM:1.1,wheelLive:1,sway:35,cap:0,
     note:'Loads, stability factors 1.5 and 1.3, and the 1 % inclination are EN 1004:2004 figures. Check them against EN 1004-1:2020. Use 1.5 kN/m² for load class 2 or 2.0 kN/m² for class 3. The rated mass is assumed.',
     geo:g=>[['Platform at least 600 mm wide and 1000 mm long',Math.min(g.L,g.B)>=600&&Math.max(g.L,g.B)>=1000],['Guardrail height at least 1000 mm',g.hg>=1000],['Height up to 8 m, or 12 m indoors',g.H<=(g.wind>0?8000:12000)],['Stair angle 35° to 55°',g.angle>=35&&g.angle<=55]]},
-  OSHA:{name:'OSHA 1910.23(e) mobile ladder stand platform',live:2.4,mass:136,H:.89,at:'rail',edge:.75,point:1.33,rail:.89,line:0,railDown:.89,fos:1.5,fosEmpty:1.3,gG:1.2,gQ:4,gR:1.6,gM:1.11,wheelLive:4,sway:76,cap:0,
-    note:'Four times the intended load on frame and wheels, the height limit of 4 times the shortest base side, and the 890 N rail force are from 29 CFR 1910.23(e) and 1910.29(b). The rated mass, area load, stability factors and the use of the full rail force for overturning are assumed.',
-    geo:g=>[['Height up to 4 times the shortest base side',g.H<=4*g.base],['Guardrail height, at least 36 in (915 mm), or 39 in (990 mm) above 10 ft',g.hg>=(g.H>3048?990:915)],['Stair angle up to 60°',g.angle<=60],['Step width at least 16 in (406 mm)',g.B>=406]]},
+  EN14122:{name:'EN ISO 14122 access to machinery',live:2,mass:150,H:.3,at:'deck',edge:.75,point:1.5,rail:.45,line:.3,railDown:.45,fos:1.5,fosEmpty:1.3,gG:1.35,gQ:1.5,gR:1.75,gM:1,wheelLive:1,sway:30,cap:0,
+    note:'EN ISO 14122 covers access fixed to a stationary machine, not a free-standing mobile platform. It has no overturning or wheel rule, so those checks use the EN 1004 side force and factors. 2 kN/m², the 1.5 kN point load, 300 N/m on the guardrail with factor 1.75, and 30 mm guardrail movement are from parts 2 and 3 (2016). 0.45 kN is 300 N/m on posts 1500 mm apart. The rated mass, downward rail load and other load factors are assumed.',
+    geo:g=>[['Guardrail height at least 1100 mm',g.hg>=1100],['Toe board at least 100 mm high',g.toe>=100],['Platform and stair at least 600 mm wide (800 mm unless use is occasional)',g.B>=600&&g.L>=600],['Stair angle 20° to 45°, or up to 75° as a stepladder',g.angle>=20&&g.angle<=75],[g.angle<=45?'One stair flight up to 4000 mm high':'One stepladder flight up to 3000 mm high',g.H<=(g.angle<=45?4000:3000)]]},
+  OSHA:{person:136,name:'OSHA 1910.23(e) mobile ladder stand platform',live:2.4,mass:136,H:.89,at:'rail',edge:.75,point:1.33,rail:.89,line:0,railDown:.89,fos:1.5,fosEmpty:1.3,gG:1.2,gQ:4,gR:1.6,gM:1.11,wheelLive:4,sway:76,cap:0,
+    note:'Four times the intended load on frame and wheels, the height limit of 4 times the shortest base side, and the 890 N rail force are from 29 CFR 1910.23(e) and 1910.29(b). The 136 kg (300 lb) minimum rating for each worker is from the American Ladder Institute summary of ANSI A14.7. OSHA gives no side force for overturning; ANSI A14.7 has its own stability tests, which are not included here. The area load, the stability factors and the use of the full rail force for overturning are assumed, and strict.',
+    geo:g=>[['Height up to 4 times the shortest base side',g.H<=4*g.base],['Guardrail height, at least 36 in (915 mm), or 39 in (990 mm) above 10 ft',g.hg>=(g.H>3048?990:915)],['Stair angle up to 60°',g.angle<=60],['Step width at least 16 in (406 mm) and platform width at least 18 in (457 mm)',g.B>=457],['Rated load at least 300 lb (136 kg)',g.mass>=136]]},
   AS1657:{name:'AS 1657 loads (Australia, New Zealand)',live:2.5,mass:200,H:.6,at:'rail',edge:.75,point:1.1,rail:.6,line:.35,railDown:.6,fos:1.5,fosEmpty:1.3,gG:1.2,gQ:1.5,gR:1.5,gM:1.11,wheelLive:1,sway:100,cap:0,
     note:'2.5 kPa, 1.1 kN point load, and 600 N or 0.35 kN/m on the guardrail are AS 1657 figures from a published guide to the 2013 edition. AS 1657 covers fixed platforms and gives no overturning factor for mobile ones, so the stability factors and the use of the 600 N for overturning are assumed.',
     geo:g=>[['Platform at least 600 mm wide',Math.min(g.L,g.B)>=600],['Guardrail height at least 900 mm',g.hg>=900],['Stair angle 20° to 45°',g.angle>=20&&g.angle<=45]]}
@@ -184,8 +187,9 @@ function strength(m,secs,mat,act,c,mass,only){
     cases.push({t:'downward load on guardrail',l:{udl:D(c.gG),node:node(c.gG),mid:[[i,[0,0,-c.gR*c.railDown*1000]]]}})});
   const gov={c:new Set([0]),s:0,r:0};
   let acr=Infinity;const best=m.members.map(()=>({u:0,t:''}));let tips=0;
-  const base=F.run(S,cases[0].l);acr=only&&only.acr>15?only.acr:F.critical(S,base);gov.acr=acr;const amp=acr>=10?1:acr>1.05?1/(1-1/acr):Infinity;
-  cases.forEach((k,ci)=>{if(only&&!only.c.has(ci))return;let r=F.run(S,k.l);if(r.tips)tips++;F.forces(S,r).forEach((st,i)=>{if(m.members[i].fixed)return;const b=F.checkMember(secs[i],mat,m.members[i].L,st,c.gM,amp);if(b.u>best[i].u||!Number.isFinite(b.u))best[i]={...b,t:k.t,ci}})});
+  const base=F.run(S,cases[0].l);acr=only&&only.acr>15?only.acr:F.critical(S,base);gov.acr=acr;const k=c.code&&c.code!=='EC3'?.8:acr>=10?0:1; // US codes: always amplify, with 0.8 of the stiffness
+  const amp=!k||acr===Infinity?1:k*acr>1.05?1/(1-1/(k*acr)):Infinity;
+  cases.forEach((k,ci)=>{if(only&&!only.c.has(ci))return;let r=F.run(S,k.l);if(r.tips)tips++;F.forces(S,r).forEach((st,i)=>{if(m.members[i].fixed)return;const b=F.checkMember(secs[i],mat,m.members[i].L,st,c.gM,amp,c.code);if(b.u>best[i].u||!Number.isFinite(b.u))best[i]={...b,t:k.t,ci}})});
   // Service checks: deck sag against span / 200, guardrail movement relative to the deck
   const z=(u,v,k)=>u[S.dof(v,k)],bend=(ids,u)=>{const ends=chain(m,ids);if(!ends)return 0;const A=m.nodes[ends[0]],L=len(sub(m.nodes[ends[1]],A)),a=z(u,ends[0],2),b=z(u,ends[1],2);let w=0;
     ids.forEach(i=>[m.members[i].a,m.members[i].b,S.mid[i]].forEach(v=>{const t=len(sub(S.nodes[v],A))/L;w=Math.max(w,Math.abs(z(u,v,2)-a-(b-a)*t))}));return w/L};
@@ -202,7 +206,9 @@ function chain(m,ids){const n={};ids.forEach(i=>{const k=m.members[i];n[k.a]=(n[
 
 const START={Legs:2,Guardrail:1,Bracing:0,'Deck beams':1,'Stair stringers':2,'Base frame':2};
 // family: 'round' or 'square'; pickSec: {group: index} for sizes the user fixed
+const CODES={EC3:'Eurocode 3 and 9',AISC:'AISC 360 (LRFD)',AISI:'AISI S100 cold-formed (LRFD)'};
 function design(m,c,mass,opt){
+  if(c.code&&c.code!=='EC3'&&F.MATERIALS[opt.mat].alu)throw Error('AISC and AISI cover steel only. Choose a steel frame material, or use Eurocode for aluminium.');
   const lib=F.SECTIONS[opt.family],mat=F.MATERIALS[opt.mat],groups=[...new Set(m.members.filter(k=>!k.fixed).map(k=>k.g))],ix={},floor={};
   groups.forEach(g=>ix[g]=opt.pick?.[g]??(START[g]??1));
   const own=(k)=>k.fixed?lib[Math.max(4,ix['Base frame']??4)]:opt.found&&k.d&&opt.pick?.[k.g]===undefined?F[k.shape||'round'](k.d,Math.min(k.t||opt.wall,k.d*.45)):lib[ix[k.g]];
@@ -237,6 +243,6 @@ function rating(d,c,cap,wheelCap){
   while(hi-lo>1){const k=(hi+lo)>>1,x=why(k*10);if(x){hi=k;limit=x}else lo=k}
   return{mass:lo*10,limit};
 }
-return{STANDARDS,connect,generate,finish,hull,actions,stability,wheels,strength,design,rating,START};
+return{STANDARDS,CODES,connect,generate,finish,hull,actions,stability,wheels,strength,design,rating,START};
 })(typeof module!=='undefined'?require('./frame.js'):FRAME);
 if(typeof module!=='undefined')module.exports=PLATFORM;

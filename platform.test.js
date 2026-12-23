@@ -61,7 +61,7 @@ test('many platforms and standards give finite results',()=>{
     const g={L,B:900,H,hg:1000,hw:150,angle:45,track:2400,layout},c=load(k,{wind:.1}),d=P.design(P.generate(g),c,150,{family,mat,wall:3});n++;
     assert.ok(Number.isFinite(d.act.W)&&d.act.W>0);assert.ok(Number.isFinite(d.wh.need)&&d.wh.need>0);d.st.all.forEach(e=>assert.ok(e.occ>=0&&Number.isFinite(e.occ)));
     assert.ok(Object.values(d.r.group).every(b=>Number.isFinite(b.u)&&b.u>0),`${k} ${L} ${H} ${layout}`);if(d.wh.self)near(d.wh.self.reduce((a,b)=>a+b),d.act.W,1e-6);else assert.ok(!d.st.ok,'must report that it falls over by itself')}
-  assert.equal(n,72);
+  assert.equal(n,90);
 });
 const direct=P.design(P.generate(geo),load('EN1004'),150,opt);
 const imported=(name,buf,o={})=>{const m=I.toModel(I.parse(name,buf),{unit:0,up:'z',tol:60,...o});return I.setLevels(m,m.deckGuess,m.railGuess)};
@@ -84,4 +84,8 @@ test('tubes cut back at the joints, with Y up and in metres, still join',()=>{
 test('bad files are refused with a reason',()=>{
   assert.throws(()=>I.parse('a.step',bytes('x')),/export the model as STL/);assert.throws(()=>I.parse('a.stl',bytes('x')),/No triangles/);assert.throws(()=>I.parse('a.dxf',bytes('0\nEOF')),/No lines/);assert.throws(()=>I.parse('a.csv',bytes('a,b')),/No members/);assert.throws(()=>I.parse('a.png',bytes('x')),/Choose/);
   assert.throws(()=>P.design(P.generate(geo),load('EN131'),150,opt)&&F.build({nodes:[[0,0,0],[0,0,1e3],[5e3,0,0],[5e3,0,1e3]],members:[{a:0,b:1,sec},{a:2,b:3,sec}],supports:[0]},S235),/mechanism/);
+});
+test('EN ISO 14122 uses its own guardrail rule and limits',()=>{
+  const t=P.STANDARDS.EN14122,c=load('EN14122'),g={...geo,angle:45,hg:1100,toe:100,mass:200},d=P.design(P.generate(g),c,200,opt);
+  assert.ok(d.r.ok&&d.st.ok);near(c.gR*c.line,.525);assert.ok(d.r.sway<=30);assert.ok(t.geo(g).every(x=>x[1]));assert.equal(t.geo({...g,hg:1000}).filter(x=>!x[1]).length,1);
 });
