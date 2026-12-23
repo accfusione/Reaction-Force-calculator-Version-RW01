@@ -53,3 +53,9 @@ test('the Resources menu covers every clause that the connection checks show, an
   for(const s in P.STANDARDS)assert.ok(RES.G.some(g=>g.id===s),s);RES.G.forEach(g=>g.r.forEach(r=>{assert.equal(r.length,5,g.id+' '+r[0]);assert.ok(RES.HOW[r[4]])}));
   assert.doesNotMatch(RES.html(),/undefined/);assert.match(RES.html('zzz'),/Nothing matches/);
 });
+
+test('the report names the resisting, overturning and resultant moment, and points out a missing side force',()=>{
+  const q=make(),e=q.d.st.all.reduce((a,b)=>b.std<a.std?b:a),h=text(R.build(q)),k=v=>(+(v/1e6).toFixed(3)).toString();
+  for(const s of ['Resisting moment','Overturning moment','Resultant moment'])assert.ok(h.includes(s),s);assert.ok(h.includes(`${k(e.st)} − ${k(e.ot)} ${k(R.diff(e.st,e.ot))} kNm`));assert.doesNotMatch(h,/No side force is included/);
+  const z=text(R.build(make({c:{H:0}})));assert.match(z,/No side force is included/);assert.match(z,/no side force/);assert.match(text(R.build(make({c:{H:.1}}))),/less than the 0.3 kN/);
+});
