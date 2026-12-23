@@ -5,10 +5,13 @@ const MATERIALS={ // f: yield or 0.2 % proof strength; c: buckling imperfection 
   'Steel S235':{E:210000,G:81000,rho:7.85e-6,f:235,c:.49},
   'Steel S275':{E:210000,G:81000,rho:7.85e-6,f:275,c:.49},
   'Steel S355':{E:210000,G:81000,rho:7.85e-6,f:355,c:.49},
-  'Aluminium 6082-T6, welded':{E:70000,G:27000,rho:2.7e-6,f:125,c:.32}, // heat-affected strength used everywhere
-  'Aluminium 6061-T6, welded':{E:70000,G:27000,rho:2.7e-6,f:115,c:.32},
-  'Aluminium 6082-T6, clamped':{E:70000,G:27000,rho:2.7e-6,f:250,c:.32},
-  'Aluminium 6061-T6, clamped':{E:70000,G:27000,rho:2.7e-6,f:240,c:.32}
+  'ASTM A53 Grade B':{E:200000,G:77200,rho:7.85e-6,f:240,c:.49},
+  'ASTM A500 Grade B':{E:200000,G:77200,rho:7.85e-6,f:290,c:.49}, // lower of the round and square values, 42 ksi
+  'ASTM A500 Grade C':{E:200000,G:77200,rho:7.85e-6,f:317,c:.49}, // 46 ksi
+  'Aluminium 6082-T6, welded':{alu:true,E:70000,G:27000,rho:2.7e-6,f:125,c:.32}, // heat-affected strength used everywhere
+  'Aluminium 6061-T6, welded':{alu:true,E:70000,G:27000,rho:2.7e-6,f:115,c:.32},
+  'Aluminium 6082-T6, clamped':{alu:true,E:70000,G:27000,rho:2.7e-6,f:250,c:.32},
+  'Aluminium 6061-T6, clamped':{alu:true,E:70000,G:27000,rho:2.7e-6,f:240,c:.32}
 };
 const round=(D,t)=>{const d=D-2*t,A=Math.PI*(D*D-d*d)/4,I=Math.PI*(D**4-d**4)/64;return{name:`Ø${D} x ${t}`,shape:'round',D,t,A,I,J:2*I,W:2*I/D,Wt:4*I/D}};
 const square=(D,t)=>{const b=D-2*t,A=.95*(D*D-b*b),I=.93*(D**4-b**4)/12,c=D-t;return{name:`□${D} x ${D} x ${t}`,shape:'square',D,t,A,I,J:.93*c**3*t,W:2*I/D,Wt:.93*2*c*c*t}}; // reduced for corner radii
@@ -132,7 +135,8 @@ function critical(S,r){
 }
 
 // EN 1993-1-1 style elastic check: section stress and flexural buckling with linear interaction
-function checkMember(sec,mat,L,st,gM,amp=1){
+function checkMember(sec,mat,L,st,gM,amp=1,code='EC3'){
+  if(code!=='EC3')return checkUS(sec,mat,L,st,amp,code);
   const fd=mat.f/gM;let best={u:0,stress:0,why:'stress'},Nc=0,M=0;
   for(const p of st){const m=amp*(sec.shape==='round'?Math.hypot(p.My,p.Mz):Math.abs(p.My)+Math.abs(p.Mz));
     const s=Math.abs(p.N)/sec.A+m/sec.W,t=2*p.V/sec.A+p.T/sec.Wt,vm=Math.hypot(s,Math.sqrt(3)*t);
@@ -141,6 +145,44 @@ function checkMember(sec,mat,L,st,gM,amp=1){
     const u=Nc>=Ncr?Infinity:Nc/(chi*sec.A*fd)+M/(1-Nc/Ncr)/(sec.W*fd);if(u>best.u)best={...best,u,why:'buckling'}}
   return{...best,Nc,M};
 }
-return{G0,MATERIALS,SECTIONS,round,square,build,run,forces,critical,checkMember,gauss,vec:{sub,dot,len,cross,unit}};
+// AISC 360 and AISI S100, LRFD, for round and square tubes. Returns the design strengths of one member.
+function usStrength(sec,mat,L,code){
+  const aisc=code==='AISC',{E,f:Fy}=mat,rnd=sec.shape==='round',D=sec.D,t=aisc?.93*sec.t:sec.t; // AISC B4.2: 0.93 of the nominal wall
+  const p=(rnd?round:square)(D,t),{A,I,W:S}=p,Fe=Math.PI**2*E/(L*L*A/I),slender=D/t,q=E/Fy,w=Math.max(0,D-3*t),b=w/t;
+  if(rnd&&slender>(aisc?.45:.441)*q)return null; // outside both codes
+  const Fn=Fy/Fe<=2.25?.658**(Fy/Fe)*Fy:.877*Fe; // AISC E3 and AISI E2 are the same curve
+  let Ae=A,Mn;
+  const width=(F,wt)=>{const lam=Math.sqrt(F/(4*Math.PI**2*E/(12*(1-.09))/(wt*wt)));return lam<=.673?1:(1-.22/lam)/lam}; // AISI Appendix 1.1
+  if(aisc){
+    const Z=rnd?(D**3-(D-2*t)**3)/6:.93*(D**3-(D-2*t)**3)/4;
+    if(rnd){if(slender>.11*q)Ae=Math.min(1,.038*q/slender+2/3)*A; // E7.2
+      Mn=slender<=.07*q?Fy*Z:Math.min(Fy*Z,slender<=.31*q?(.021*E/slender+Fy)*S:.33*E/slender*S)} // F8
+    else{const lr=1.4*Math.sqrt(q),lp=1.12*Math.sqrt(q);
+      const eff=F=>{if(b<=lr*Math.sqrt(Fy/F))return 1;const Fel=(1.38*lr/b)**2*Fy,k=Math.sqrt(Fel/F);return Math.min(1,(1-.2*k)*k)}; // E7.1
+      Ae=A-4*w*t*(1-eff(Fn));Mn=b<=lp?Fy*Z:b<=lr?Math.min(Fy*Z,Fy*Z-(Fy*Z-Fy*S)*(3.57*b*Math.sqrt(1/q)-4)):Fy*S*eff(Fy)} // F7
+  }else{
+    if(rnd){const Ao=Math.min(A,(.037/(slender/q)+.667)*A);Ae=Ao+Math.min(1,Fy/(2*Fe))*(A-Ao); // E3.1.1.1
+      Mn=S*(slender<=.0714*q?1.25*Fy:slender<=.318*q?(.97+.02*q/slender)*Fy:.328*E/slender)} // F2.3
+    else{Ae=A-4*w*t*(1-width(Fn,b));Mn=S*Fy*width(Fy,b)}
+  }
+  const Vn=.6*Fy*(rnd?A/2:2*w*t),C=rnd?Math.PI*(D-t)**2*t/2:2*(D-t)**2*t-4.5*(4-Math.PI)*t**3;
+  // Thin walls buckle in shear before they yield
+  const kv=rnd?1:Math.min(1,1.1*Math.sqrt(5*q)/Math.max(b,1e-9))**2,phi=aisc?{c:.9,b:.9,v:.9}:{c:.85,b:rnd?.95:.9,v:.95};
+  return{A,S,Pc:phi.c*Ae*Fn,Pt:.9*Fy*A,Mc:phi.b*Mn,Mt:.9*S*Fy,Vc:phi.v*Vn*kv,Tc:.9*.6*Fy*C*kv,Pe:Fe*A,Fn,Ae,Mn,Fe};
+}
+function checkUS(sec,mat,L,st,amp,code){
+  const c=usStrength(sec,mat,L,code),rnd=sec.shape==='round';let best={u:0,stress:0,why:'strength'},Nc=0,top=0;
+  for(const p of st){
+    const M=amp*(rnd?Math.hypot(p.My,p.Mz):Math.abs(p.My)+Math.abs(p.Mz)),s=Math.abs(p.N)/sec.A+M/sec.W,t=2*p.V/sec.A+p.T/sec.Wt;top=Math.max(top,Math.hypot(s,Math.sqrt(3)*t));
+    if(!c){best.u=Infinity;best.why='wall too thin for the code';continue}
+    const P=Math.max(0,-p.N),T=Math.max(0,p.N);Nc=Math.max(Nc,P);let u;
+    const B=P>=c.Pe?Infinity:1/(1-P/c.Pe),a=P/c.Pc,m=B*M/c.Mc;
+    if(code==='AISC'){const k=P?a:T/c.Pt;u=k>=.2?k+8/9*m:k/2+m} // H1-1
+    else u=T?Math.max(T/c.Pt+M/c.Mt,m):a+m; // H1.1 and H1.2
+    const v=p.V/c.Vc+p.T/c.Tc;u=Math.max(u+v*v,v); // AISC H3-6; used for AISI too
+    if(!(u<=best.u))best={...best,u,why:P&&a>.02&&c.Fn<.95*mat.f?'buckling':'strength'}}
+  return{...best,stress:top,Nc};
+}
+return{usStrength,G0,MATERIALS,SECTIONS,round,square,build,run,forces,critical,checkMember,gauss,vec:{sub,dot,len,cross,unit}};
 })();
 if(typeof module!=='undefined')module.exports=FRAME;

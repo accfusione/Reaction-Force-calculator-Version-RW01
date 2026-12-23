@@ -187,8 +187,9 @@ function strength(m,secs,mat,act,c,mass,only){
     cases.push({t:'downward load on guardrail',l:{udl:D(c.gG),node:node(c.gG),mid:[[i,[0,0,-c.gR*c.railDown*1000]]]}})});
   const gov={c:new Set([0]),s:0,r:0};
   let acr=Infinity;const best=m.members.map(()=>({u:0,t:''}));let tips=0;
-  const base=F.run(S,cases[0].l);acr=only&&only.acr>15?only.acr:F.critical(S,base);gov.acr=acr;const amp=acr>=10?1:acr>1.05?1/(1-1/acr):Infinity;
-  cases.forEach((k,ci)=>{if(only&&!only.c.has(ci))return;let r=F.run(S,k.l);if(r.tips)tips++;F.forces(S,r).forEach((st,i)=>{if(m.members[i].fixed)return;const b=F.checkMember(secs[i],mat,m.members[i].L,st,c.gM,amp);if(b.u>best[i].u||!Number.isFinite(b.u))best[i]={...b,t:k.t,ci}})});
+  const base=F.run(S,cases[0].l);acr=only&&only.acr>15?only.acr:F.critical(S,base);gov.acr=acr;const k=c.code&&c.code!=='EC3'?.8:acr>=10?0:1; // US codes: always amplify, with 0.8 of the stiffness
+  const amp=!k||acr===Infinity?1:k*acr>1.05?1/(1-1/(k*acr)):Infinity;
+  cases.forEach((k,ci)=>{if(only&&!only.c.has(ci))return;let r=F.run(S,k.l);if(r.tips)tips++;F.forces(S,r).forEach((st,i)=>{if(m.members[i].fixed)return;const b=F.checkMember(secs[i],mat,m.members[i].L,st,c.gM,amp,c.code);if(b.u>best[i].u||!Number.isFinite(b.u))best[i]={...b,t:k.t,ci}})});
   // Service checks: deck sag against span / 200, guardrail movement relative to the deck
   const z=(u,v,k)=>u[S.dof(v,k)],bend=(ids,u)=>{const ends=chain(m,ids);if(!ends)return 0;const A=m.nodes[ends[0]],L=len(sub(m.nodes[ends[1]],A)),a=z(u,ends[0],2),b=z(u,ends[1],2);let w=0;
     ids.forEach(i=>[m.members[i].a,m.members[i].b,S.mid[i]].forEach(v=>{const t=len(sub(S.nodes[v],A))/L;w=Math.max(w,Math.abs(z(u,v,2)-a-(b-a)*t))}));return w/L};
@@ -205,7 +206,9 @@ function chain(m,ids){const n={};ids.forEach(i=>{const k=m.members[i];n[k.a]=(n[
 
 const START={Legs:2,Guardrail:1,Bracing:0,'Deck beams':1,'Stair stringers':2,'Base frame':2};
 // family: 'round' or 'square'; pickSec: {group: index} for sizes the user fixed
+const CODES={EC3:'Eurocode 3 and 9',AISC:'AISC 360 (LRFD)',AISI:'AISI S100 cold-formed (LRFD)'};
 function design(m,c,mass,opt){
+  if(c.code&&c.code!=='EC3'&&F.MATERIALS[opt.mat].alu)throw Error('AISC and AISI cover steel only. Choose a steel frame material, or use Eurocode for aluminium.');
   const lib=F.SECTIONS[opt.family],mat=F.MATERIALS[opt.mat],groups=[...new Set(m.members.filter(k=>!k.fixed).map(k=>k.g))],ix={},floor={};
   groups.forEach(g=>ix[g]=opt.pick?.[g]??(START[g]??1));
   const own=(k)=>k.fixed?lib[Math.max(4,ix['Base frame']??4)]:opt.found&&k.d&&opt.pick?.[k.g]===undefined?F[k.shape||'round'](k.d,Math.min(k.t||opt.wall,k.d*.45)):lib[ix[k.g]];
@@ -240,6 +243,6 @@ function rating(d,c,cap,wheelCap){
   while(hi-lo>1){const k=(hi+lo)>>1,x=why(k*10);if(x){hi=k;limit=x}else lo=k}
   return{mass:lo*10,limit};
 }
-return{STANDARDS,connect,generate,finish,hull,actions,stability,wheels,strength,design,rating,START};
+return{STANDARDS,CODES,connect,generate,finish,hull,actions,stability,wheels,strength,design,rating,START};
 })(typeof module!=='undefined'?require('./frame.js'):FRAME);
 if(typeof module!=='undefined')module.exports=PLATFORM;

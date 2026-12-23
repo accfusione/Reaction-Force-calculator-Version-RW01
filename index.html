@@ -75,10 +75,10 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 <p class="note">Enter factored (ultimate) loads.</p>
 <label>Tension along the beam (kN)<input id="cN" type="number" inputmode="decimal" step="any" min="0"></label><label>Shear (kN)<input id="cV" type="number" inputmode="decimal" step="any" min="0"></label><label>Moment, top in tension (kNm)<input id="cM" type="number" inputmode="decimal" step="any" min="0"></label>
 <h3>Steel and beam</h3>
-<label>Steel grade, all parts<select id="cSteel"><option>S235</option><option>S275</option><option>S355</option></select></label><div class="two"><label>Beam depth (mm)<input id="cH" type="number" inputmode="decimal" step="any" min="0"></label><label>Flange width (mm)<input id="cB" type="number" inputmode="decimal" step="any" min="0"></label></div>
+<label>Design code<select id="cCode"><option value="EC3">Eurocode 3, EN 1993-1-8</option><option value="AISC">AISC 360 (LRFD)</option><option value="AISI">AISI S100 (LRFD)</option></select></label><label>Steel grade, all parts<select id="cSteel"><option>S235</option><option>S275</option><option>S355</option><option>A36</option><option>A992</option></select></label><div class="two"><label>Beam depth (mm)<input id="cH" type="number" inputmode="decimal" step="any" min="0"></label><label>Flange width (mm)<input id="cB" type="number" inputmode="decimal" step="any" min="0"></label></div>
 <div class="two"><label>Flange thickness (mm)<input id="cTf" type="number" inputmode="decimal" step="any" min="0"></label><label>Web thickness (mm)<input id="cTw" type="number" inputmode="decimal" step="any" min="0"></label></div>
 <h3>Bolts, two in each row</h3>
-<div class="two"><label>Size<select id="cBolt"><option>M12</option><option>M16</option><option>M20</option><option>M22</option><option>M24</option><option>M27</option><option>M30</option></select></label><label>Grade<select id="cGrade"><option>4.6</option><option>5.6</option><option>8.8</option><option>10.9</option></select></label></div>
+<div class="two"><label>Size<select id="cBolt"><option>M12</option><option>M16</option><option>M20</option><option>M22</option><option>M24</option><option>M27</option><option>M30</option></select></label><label>Grade<select id="cGrade"><option>4.6</option><option>5.6</option><option>8.8</option><option>10.9</option><option>A325</option><option>A490</option></select></label></div>
 <label>Top row above the beam<select id="cExt"><option value="yes">Yes, extended plate</option><option value="no">No, flush plate</option></select></label><div class="two"><label>Tension rows inside<select id="cNt"><option>1</option><option>2</option><option>3</option><option>4</option></select></label><label>Shear rows at bottom<select id="cNs"><option>0</option><option>1</option><option>2</option></select></label></div>
 <div class="two"><label>Gauge across web (mm)<input id="cW" type="number" inputmode="decimal" step="any" min="0"></label><label>Pitch, inside rows (mm)<input id="cP" type="number" inputmode="decimal" step="any" min="0"></label></div>
 <label>Flange outer face to first inside row (mm)<input id="cU" type="number" inputmode="decimal" step="any" min="0"></label><div id="cExtra"><div class="two"><label>Top row above beam (mm)<input id="cX" type="number" inputmode="decimal" step="any" min="0"></label><label>Top row to plate edge (mm)<input id="cEx" type="number" inputmode="decimal" step="any" min="0"></label></div>
@@ -89,8 +89,8 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 <button class="reset">Reset example</button>
 </div><div aria-live="polite"><p class="err" id="conn-err" hidden></p><div id="conn-out"><svg id="conn-svg" role="img" aria-label="Side view and front view of the end plate connection with the force in each bolt row"></svg><dl id="conn-dl"></dl><div id="conn-warn"></div>
 <table><thead><tr><th>Check</th><th class="n">Load / resistance</th><th class="n">Used</th></tr></thead><tbody id="conn-tb"></tbody></table>
-<p class="note"><strong>The support is only checked for bolt bearing and punching.</strong> Column flange bending, column web and stiffeners are not checked, and they often govern a moment connection.</p>
-<p class="note">Eurocode EN 1993-1-8:2005 with recommended factors γM0 = 1.0 and γM2 = 1.25. National Annex values may differ. Bolt forces use an elastic distribution about the bottom flange. If tension pulls the whole plate off the support, they use the bolt group centroid.</p></div></div></section>
+<p class="note"><strong>The support is only checked for bolt bearing, and for punching with Eurocode.</strong> Column flange bending, column web and stiffeners are not checked, and they often govern a moment connection.</p>
+<p class="note" id="conn-code"></p></div></div></section>
 <section class="v" id="v-platform" hidden><div id="plat-form"></div><div><p class="busy note" role="status"></p><p class="err" id="plat-err" hidden></p><div id="plat-out"><dl id="plat-dl"></dl><div id="plat-warn"></div>
 <canvas id="plat-cv" role="img" aria-label="3D view of the mobile platform with numbered wheels"></canvas><div class="bt" id="plat-bt"><button data-v="d3">3D</button><button data-v="side">Side</button><button data-v="front">Front</button><button data-v="top">Top</button><button data-v="in" aria-label="Zoom in">+</button><button data-v="out" aria-label="Zoom out">−</button></div><ul class="key"><li><i style="background:var(--u1)"></i>up to 50% used</li><li><i style="background:var(--u2)"></i>50 to 100%</li><li><i style="background:var(--bad)"></i>over 100%, fails</li></ul>
 <h3>Overturning</h3><div id="plat-stab"></div><svg id="tip-svg" role="img" aria-label="Side force that tips the platform against its height to width ratio"></svg><p class="note">The curve keeps your platform weight and wheel spacing and changes only the height. A real taller platform weighs more.</p><details><summary>Show the curve as a table</summary><div id="tip-tb"></div></details>
@@ -105,13 +105,13 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 <li>Anchor bolt steel, concrete cone breakout, pull-out, edge distance and combined tension and shear need a design code such as ACI 318 or EN 1992-4.</li>
 <li>Steel beam: bending strength, deflection and buckling are not checked.</li>
 <li>Steel connection: does not check the column or other support, stiffeners, joint stiffness, fatigue, seismic loading, slip-resistant bolts or axial compression. It assumes a rolled I-beam of Class 1 or 2 and bolt threads in the shear plane.</li>
-<li>Mobile platform and Member stress: strength formulas follow Eurocode 3 for every standard, with elastic tube members and rigid joints. They do not check welds, clamps, grating, treads, brackets, impact, moving the platform while in use, or tests that the standard requires.</li>
+<li>Mobile platform and Member stress: strength follows the code you choose (Eurocode 3, AISC 360 or AISI S100), with elastic analysis of tube members and rigid joints. They do not check welds, clamps, grating, treads, brackets, impact, moving the platform while in use, or tests that the standard requires.</li>
 <li>Overturning assumes a rigid, level frame with all brakes on. The figures filled in for each standard come from published summaries. Check them against your own copy.</li></ul>
 <p>Use it for learning and preliminary work. Have a qualified engineer verify any real design. The starting values are examples.</p></footer>
 <script src="connection.js"></script><script>{
 const $=i=>document.getElementById(i),KEY='reaction-calc-1';
 const example=()=>({span:'6',udl:'0',loads:[['30','2']],axial:'20',dir:'up',shear:'40',moment:'12',rows:'2',cols:'2',gap:'300',
-  cN:'30',cV:'80',cM:'60',cSteel:'S275',cH:'300',cB:'150',cTf:'10.7',cTw:'7.1',cBolt:'M20',cGrade:'8.8',cExt:'yes',cNt:'1',cNs:'1',cW:'90',cP:'70',cU:'60',cX:'40',cEx:'40',cBp:'170',cTp:'15',cTs:'15',cLf:'8',cLw:'6'});
+  cCode:'EC3',cN:'30',cV:'80',cM:'60',cSteel:'S275',cH:'300',cB:'150',cTf:'10.7',cTw:'7.1',cBolt:'M20',cGrade:'8.8',cExt:'yes',cNt:'1',cNs:'1',cW:'90',cP:'70',cU:'60',cX:'40',cEx:'40',cBp:'170',cTp:'15',cTs:'15',cLf:'8',cLw:'6'});
 const beamIds=['span','udl'],boltIds=['axial','dir','shear','moment','rows','cols','gap'],connIds=Object.keys(example()).filter(k=>/^c[A-Z]/.test(k)),ids=[...beamIds,...boltIds,...connIds];
 let s=example();
 const f=(n,d=2)=>{const r=+n.toFixed(d);return (r===0?0:r).toLocaleString('en-US',{maximumFractionDigits:d})};
@@ -184,13 +184,16 @@ function drawBolts(){
   o+=line(X(0),T+226,X(1),T+226,'var(--ink)',1)+line(X(0),T+220,X(0),T+232,'var(--ink)',1)+line(X(1),T+220,X(1),T+232,'var(--ink)',1)+text((X(0)+X(1))/2,T+246,f(g)+' mm')+text(c,H-12,'concrete plinth');
   v.setAttribute('viewBox',`0 0 ${W} ${H}`);v.style.height=H+'px';v.innerHTML=o;
 }
+const US_NOTE='LRFD strengths from AISC 360, with prying from AISC Manual Part 9. Enter LRFD loads, such as 1.2 dead plus 1.6 live. Welds use E70 electrodes (482 N/mm²). Bolts have threads in the shear plane.';
+const CONN_NOTE={EC3:'Eurocode EN 1993-1-8:2005 with recommended factors γM0 = 1.0 and γM2 = 1.25. National Annex values may differ.',AISC:US_NOTE,AISI:'AISI S100 sends connections with parts thicker than 4.76 mm (3/16 in) to AISC 360, so these are AISC checks. '+US_NOTE};
 function drawConn(){
   let r,q;$('cExtra').hidden=s.cExt!=='yes';
   try{const g=(k,t,pos=1)=>num(s[k],t,pos),ext=s.cExt==='yes';
-    q={N:g('cN','the tension',0),V:g('cV','the shear',0),M:g('cM','the moment',0),steel:s.cSteel,h:g('cH','the beam depth'),b:g('cB','the flange width'),tf:g('cTf','the flange thickness'),tw:g('cTw','the web thickness'),
+    q={code:s.cCode,N:g('cN','the tension',0),V:g('cV','the shear',0),M:g('cM','the moment',0),steel:s.cSteel,h:g('cH','the beam depth'),b:g('cB','the flange width'),tf:g('cTf','the flange thickness'),tw:g('cTw','the web thickness'),
       bolt:s.cBolt,grade:s.cGrade,ext,nt:+s.cNt,ns:+s.cNs,w:g('cW','the bolt gauge'),p:g('cP','the bolt pitch'),u:g('cU','the distance to the first inside row'),x:ext?g('cX','the top row height above the beam'):0,ex:ext?g('cEx','the top row edge distance'):0,
       bp:g('cBp','the plate width'),tp:g('cTp','the plate thickness'),ts:g('cTs','the support thickness'),legF:g('cLf','the flange weld leg'),legW:g('cLw','the web weld leg')};
     r=connection(q);show('conn')}catch(e){return show('conn',e)}
+  $('conn-code').textContent=CONN_NOTE[s.cCode]+' Bolt forces use an elastic distribution about the bottom flange. If tension pulls the whole plate off the support, they use the bolt group centroid.';
   const pc=u=>Number.isFinite(u)?Math.ceil(u*100-1e-6)+'%':'No capacity';
   dl('conn-dl',[['Listed checks',r.ok?'All pass':'<span class="bad">Not OK</span>'],['Most used',pc(r.worst.u)],['Highest bolt tension',f(Math.max(...r.rows.map(a=>a.F))/2e3,1)+' kN'],['Bottom flange compression',f(r.C/1e3,1)+' kN']]);
   $('conn-warn').innerHTML=r.warn.map(t=>`<p class="bad">${t}</p>`).join('');

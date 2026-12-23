@@ -13,15 +13,16 @@ const ADV=[['Hf','Side force from user (kN)',0,'H'],['edge','Vertical load near 
   ['fos','Overturning factor needed, in use','>0','fos'],['fosEmpty','Overturning factor needed, empty','>0','fosEmpty'],['gG','Load factor, dead','>0','gG'],['gQ','Load factor, live','>0','gQ'],['gR','Load factor, side forces and guardrail','>0','gR'],['gM','Material factor','>0','gM'],['wheelLive','Live load multiplier for wheels','>0','wheelLive'],['sway','Guardrail movement limit (mm)','>0','sway']];
 const OTHER=[['extra','Extra fixed weight, low down (kg)',0,0],['swivel','Wheel swivel offset (mm)',0,35],['tilt','Floor slope (%)',0,1],['margin','Wheel safety margin','>0',1.25],['wheelCap','Wheel capacity, if already chosen (kg)',0,'']];
 const numbers=[...F1,...F2,...LOADS,...ADV,...OTHER];
-const fromStd=k=>{const s=ST[k];return{live:s.live,mass:s.mass,at:s.at,...Object.fromEntries(ADV.map(a=>[a[0],s[a[3]]]))}};
-const START=()=>{const o={std:'EN131',layout:'six',mat:'Steel S235',family:'round',src:'platform',units:'0',up:'z',gap:'60',wall:'3',sizing:'found',view:'real'};
+const fromStd=(k,code='EC3')=>{const s=ST[k],o={live:s.live,mass:s.mass,at:s.at,...Object.fromEntries(ADV.map(a=>[a[0],s[a[3]]]))};
+  if(code!=='EC3')Object.assign(o,{gG:1.2,gQ:Math.max(1.6,s.gQ),gR:Math.max(1.6,s.gR)});return o}; // ASCE 7 load factors for LRFD
+const START=()=>{const o={std:'EN131',code:'EC3',layout:'six',mat:'Steel S235',family:'round',src:'platform',units:'0',up:'z',gap:'60',wall:'3',sizing:'found',view:'real'};
   [...F1,...F2,...LOADS,...OTHER].forEach(a=>o[a[0]]=String(a[3]??''));const s=fromStd('EN131');for(const k in s)o[k]=String(s[k]);return{...o,pick:{},ipick:{}}};
 let s=START();try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&ST[o.std])s={...s,...o,src:'platform'}}catch{}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch{}};
 const nice=l=>l.replace(/ \([^)]*\)$/,'').toLowerCase();
 const val=a=>{const v=s[a[0]];if(a[0]==='wheelCap'&&v==='')return 0;const n=Number(v);if(String(v).trim()===''||!Number.isFinite(n))throw Error(`Enter a number for ${nice(a[1])}.`);if(a[2]==='>0'?n<=0:n<0)throw Error(`The value for ${nice(a[1])} must be ${a[2]==='>0'?'more than zero':'zero or more'}.`);return n};
 const inputs=()=>{const o={};numbers.forEach(a=>o[a[0]]=val(a));o.H0=o.Hf;return o};
-const cond=o=>({...o,H:o.Hf,at:s.at});
+const cond=o=>({...o,H:o.Hf,at:s.at,code:s.code});
 function geo(o){
   const g={L:o.L,B:o.B,H:o.H,hg:o.hg,hw:o.hw,angle:o.angle,track:o.track,layout:s.layout,wind:o.wind,toe:o.toe,mass:o.mass},no=t=>{throw Error(t)};
   if(o.L<300||o.B<300)no('The platform must be at least 300 mm long and wide.');if(o.L>6000||o.B>4000)no('The platform can be up to 6000 mm long and 4000 mm wide here.');
@@ -60,6 +61,9 @@ class View{
     if(d.push&&d.H>0){const a=P([(x0+x1)/2,y0,d.push]),b=P([(x0+x1)/2,y0-450,d.push]),l=Math.hypot(a[0]-b[0],a[1]-b[1]);if(l>12){const n=[(a[0]-b[0])/l,(a[1]-b[1])/l];x.strokeStyle=x.fillStyle=C.acc;x.lineWidth=4;x.beginPath();x.moveTo(b[0],b[1]);x.lineTo(a[0]-n[0]*8,a[1]-n[1]*8);x.stroke();x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(a[0]-n[0]*14-n[1]*7,a[1]-n[1]*14+n[0]*7);x.lineTo(a[0]-n[0]*14+n[1]*7,a[1]-n[1]*14-n[0]*7);x.fill();const t=f(d.H,2)+' kN',tx=Math.min(W-34,Math.max(34,b[0])),ty=Math.max(12,b[1]-14);x.lineWidth=4;x.strokeStyle=C.bg;x.strokeText(t,tx,ty);x.fillStyle=C.ink;x.fillText(t,tx,ty)}}
   }
 }
+const CODE_NOTE={EC3:'Uses the material factor from the standard settings. Aluminium uses Eurocode 9 strengths.',
+  AISC:'For structural steel tubes. Load factors 1.2 and 1.6, or higher where the standard asks for it. Wall thickness is taken as 0.93 of nominal. The material factor is not used.',
+  AISI:'For cold-formed steel tubes, S100-16 (2020). Load factors 1.2 and 1.6, or higher where the standard asks for it. The material factor is not used. Torsion with shear is added in the way AISC does it.'};
 const buttons=(id,v)=>{$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!b.dataset.v)return;const k=b.dataset.v;if(k==='in'||k==='out')v.zoom=Math.min(6,Math.max(.5,v.zoom*(k==='in'?1.25:.8)));else{[v.yaw,v.pitch]={d3:[-.9,.42],side:[0,0],front:[1.5708,0],top:[0,1.5708]}[k];v.zoom=1}v.draw()})};
 
 /* ---------- forms ---------- */
@@ -67,7 +71,7 @@ const field=a=>`<label>${a[1]}<input data-k="${a[0]}" type="number" inputmode="d
 const pick=(k,l,o)=>`<label>${l}<select data-k="${k}">${o.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></label>`;
 $('plat-form').innerHTML=`<h2>Standard and loads</h2>${pick('std','Application standard',Object.entries(ST).map(([k,v])=>[k,v.name]))}<p class="note" id="std-note"></p>${LOADS.map(field).join('')}
 <h3>Platform size</h3>${F1.map(field).join('')}<h3>Stair and wheels</h3>${pick('layout','Wheel positions',[['six','6 wheels, under platform and stair foot'],['ends','4 wheels, back and stair foot'],['under','4 wheels, under platform only']])}${F2.map(field).join('')}
-<h3>Material</h3>${pick('mat','Frame material',Object.keys(FRAME.MATERIALS).map(k=>[k,k]))}${pick('family','Tube shape',[['round','Round tube'],['square','Square tube']])}
+<h3>Strength code and material</h3>${pick('code','Member strength code',Object.entries(PLATFORM.CODES))}<p class="note" id="code-note"></p>${pick('mat','Frame material',Object.keys(FRAME.MATERIALS).map(k=>[k,k]))}${pick('family','Tube shape',[['round','Round tube'],['square','Square tube']])}
 <details><summary>Values from the standard</summary><p class="note">Change these if your edition or project needs other values.</p>${pick('at','Side force acts at',[['deck','Platform level'],['rail','Top of guardrail']])}${ADV.map(field).join('')}</details>
 <details><summary>Stability and wheel settings</summary>${OTHER.map(field).join('')}</details><button id="plat-reset">Reset example</button>`;
 $('stress-form').innerHTML=`<h2>Model</h2>${pick('src','Use',[['platform','Platform from the Mobile platform menu'],['import','Imported 3D model']])}
@@ -76,7 +80,7 @@ $('stress-form').innerHTML=`<h2>Model</h2>${pick('src','Use',[['platform','Platf
 <div id="levels"><label>Deck level<select id="deckZ"></select></label><label>Top guardrail level<select id="railZ"></select></label><div id="found">${pick('sizing','Tube sizes',[['found','Check the sizes in the model'],['auto','Recommend sizes']])}<label>Wall thickness if unknown (mm)<input data-k="wall" type="number" inputmode="decimal" step="any" min="0"></label></div><button id="edit" aria-pressed="false">Choose wheel positions</button><p class="note" id="edit-note" hidden>Tap a joint in the picture to add or remove a wheel.</p></div></div>
 <div id="sizes"></div><p class="note">Loads, standard and material come from the <a href="#platform">Mobile platform</a> menu.</p>
 <h3>Example files</h3><p class="note">Your platform as a model, to open in CAD or to import here.</p><div class="bt"><button id="ex-dxf">Line model (DXF)</button><button id="ex-stl">Realistic model (STL)</button></div>`;
-const fillForm=()=>{document.querySelectorAll('#v-platform [data-k],#v-stress [data-k]').forEach(e=>e.value=s[e.dataset.k]);$('std-note').textContent=ST[s.std].note;$('imp').hidden=s.src!=='import'};
+const fillForm=()=>{document.querySelectorAll('#v-platform [data-k],#v-stress [data-k]').forEach(e=>e.value=s[e.dataset.k]);$('std-note').textContent=ST[s.std].note;$('code-note').textContent=CODE_NOTE[s.code];$('imp').hidden=s.src!=='import'};
 
 /* ---------- results ---------- */
 let raw=null,rawName='',model=null,fileErr='',editing=false,last={},sel=null;
@@ -87,7 +91,7 @@ buttons('plat-bt',v1);buttons('stress-bt',v2);
 const dl=(id,a)=>$(id).innerHTML=a.map(([t,d])=>`<div><dt>${t}</dt><dd>${d}</dd></div>`).join('');
 const table=(h,r)=>`<div class="scroll"><table><thead><tr>${h.map((t,i)=>`<th${i?' class="n"':''}>${t}</th>`).join('')}</tr></thead><tbody>${r.map(c=>`<tr>${c.map((t,i)=>`<td${i?' class="n"':''}>${t}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const memberTable=d=>table(['Member','Size (mm)','Stress (N/mm²)','Used'],d.groups.map(g=>{const b=d.r.group[g];return[`${esc(g)}<small>${b.t}${b.why==='buckling'?', buckling':''}</small>`,b.sec.name,f(b.stress),`${pc(b.u)}<br>${mark(b.u<=1)}`]}));
-const extras=(d,c)=>`<p class="note">Deck sag is ${pc(d.r.sag)} of the span / 200 limit. The guardrail moves ${f(d.r.sway)} mm; the limit is ${f(c.sway)} mm. Critical load factor of the frame: ${d.r.acr>1000?'over 1000':f(d.r.acr)}${d.r.acr<10?' (below 10, so second-order effects are included)':''}. ${d.r.cases} load cases checked.${d.r.tips?` In ${d.r.tips} of them the factored load would tip the platform, so the wheels were treated as held down to find the member stress. Overturning is judged in its own check.`:''}</p>`;
+const extras=(d,c)=>`<p class="note">Deck sag is ${pc(d.r.sag)} of the span / 200 limit. The guardrail moves ${f(d.r.sway)} mm; the limit is ${f(c.sway)} mm. Critical load factor of the frame: ${d.r.acr>1000?'over 1000':f(d.r.acr)}${d.r.acr<10?' (below 10, so second-order effects are included)':''}. Strength code: ${PLATFORM.CODES[c.code]}. ${d.r.cases} load cases checked.${d.r.tips?` In ${d.r.tips} of them the factored load would tip the platform, so the wheels were treated as held down to find the member stress. Overturning is judged in its own check.`:''}</p>`;
 const stabTable=(d,c)=>table(['Tips','Factor in use','Factor empty','Side force that tips it'],d.st.edges.map(e=>[`${e.name}${e.step!==null&&e.step<10?`<small>person on overhanging stair: ${f(Math.floor(e.step*100)/100,2)}</small>`:''}`,f(Math.floor(e.occ*100)/100,2),e.empty>99?'over 99':f(Math.floor(e.empty*100)/100,2),`${f(e.tipUser,2)} kN<small>empty: ${f(e.tipEmpty,2)} kN</small>${mark(e.ok)}`]));
 const fixes=(d,c)=>{const bad=d.st.edges.filter(e=>!e.ok);if(!bad.length)return'';const o=[],side=bad.find(e=>e.name==='Sideways'&&e.wider>0),bal=Math.max(...bad.map(e=>e.ballast));
   if(side)o.push(`widen the wheel spacing by about ${f(Math.ceil(side.wider/10)*10,0)} mm`);if(bal>0)o.push(`add about ${f(Math.ceil(bal/5)*5,0)} kg of fixed weight low down`);
@@ -122,7 +126,7 @@ function drawPlatform(){
   $('plat-geo').innerHTML=geoC.map(([t,y])=>`<li>${t}: ${mark(y)}</li>`).join('');
 }
 function compare(){
-  const rows=[];try{const o=inputs();for(const k in ST){const t=ST[k],q={...o,...fromStd(k),mass:o.mass},c={...q,H:q.Hf,at:t.at},g=geo(o),d=PLATFORM.design(PLATFORM.generate(g),c,o.mass,{family:s.family,mat:s.mat,pick:s.pick,wall:3}),rate=PLATFORM.rating(d,c,t.cap,o.wheelCap),e=d.st.edges.reduce((a,b)=>b.occ<a.occ?b:a),lim=t.geo({...g,base:Math.min(d.st.bx,d.st.by)}).filter(x=>!x[1]);
+  const rows=[];try{const o=inputs();for(const k in ST){const t=ST[k],q={...o,...fromStd(k,s.code),mass:o.mass},c={...q,H:q.Hf,at:t.at,code:s.code},g=geo(o),d=PLATFORM.design(PLATFORM.generate(g),c,o.mass,{family:s.family,mat:s.mat,pick:s.pick,wall:3}),rate=PLATFORM.rating(d,c,t.cap,o.wheelCap),e=d.st.edges.reduce((a,b)=>b.occ<a.occ?b:a),lim=t.geo({...g,base:Math.min(d.st.bx,d.st.by)}).filter(x=>!x[1]);
     const bad=[!d.st.ok&&'overturning',!d.r.ok&&'member strength',o.wheelCap&&d.wh.need>o.wheelCap&&'wheels',lim.length&&'limits: '+lim.map(x=>x[0].toLowerCase()).join('; '),d.st.ok&&d.r.ok&&rate.mass<o.mass-9.999&&`rating below your ${f(o.mass,0)} kg`].filter(Boolean);
     rows.push([`${t.name}<br>${mark(!bad.length)}${bad.length?`<small>fails on ${bad.join(', ')}</small>`:''}`,`${f(Math.floor(e.occ*100)/100,2)}<small>needs ${f(c.fos,2)}</small>`,f(d.wh.size,0)+' kg',rate.mass?f(rate.mass,0)+' kg':'none'])}
     $('cmp').innerHTML=table(['Standard','Overturning factor','Each wheel','User rating'],rows)+'<p class="note">Each row uses your platform size, rated mass, dead load and wind with that standard’s own live load, forces and factors, before any changes you made to them.</p>'}catch(e){$('cmp').innerHTML=`<p class="bad">${esc(e.message)}</p>`}
@@ -143,7 +147,7 @@ function drawStress(){
     rate=PLATFORM.rating(d,c,ST[s.std].cap,o.wheelCap)}catch(e){err(e.message+(s.src==='import'&&/mechanism/.test(e.message)?' Check the file units, the up axis and the joint gap.':''));if(model&&editing){v2.set({m:model,view:s.view,edit:true,hw:0});$('stress-out').hidden=false}return}
   last.sd=d;$('stress-err').hidden=true;$('stress-out').hidden=false;if(sel!==null&&(!m.members[sel]||m.members[sel].fixed))sel=null;
   const worst=d.st.edges.reduce((a,b)=>b.occ<a.occ?b:a),ok=overall(d,c,o,rate);
-  dl('stress-dl',[['Listed checks',ok?'All pass':'<span class="bad">Not OK</span>'],['Most used member',pc(d.r.maxU)],['Highest stress',`${f(Math.max(...d.r.best.map(b=>b.stress||0)))} N/mm²<small>limit ${f(d.mat.f/c.gM)}</small>`],['Overturning factor',`${f(Math.floor(worst.occ*100)/100,2)}<small>needs ${f(c.fos,2)}</small>`],['Each wheel, at least',f(o.wheelCap||d.wh.size,0)+' kg'],['Recommended user rating',rate.mass?f(rate.mass,0)+' kg':`<span class="bad">None yet</span><small>fails on ${rate.limit}</small>`]]);
+  dl('stress-dl',[['Listed checks',ok?'All pass':'<span class="bad">Not OK</span>'],['Most used member',pc(d.r.maxU)],['Highest stress',`${f(Math.max(...d.r.best.map(b=>b.stress||0)))} N/mm²<small>${c.code==='EC3'?'limit '+f(d.mat.f/c.gM):'yield '+f(d.mat.f)}</small>`],['Overturning factor',`${f(Math.floor(worst.occ*100)/100,2)}<small>needs ${f(c.fos,2)}</small>`],['Each wheel, at least',f(o.wheelCap||d.wh.size,0)+' kg'],['Recommended user rating',rate.mass?f(rate.mass,0)+' kg':`<span class="bad">None yet</span><small>fails on ${rate.limit}</small>`]]);
   v2.set({m,secs:d.secs,u:d.r.best.map(b=>b.u),view:s.view,edit:editing,hw:o.hw,sel});showMember();
   $('stress-warn').innerHTML=(s.src==='import'&&!m.railM.length?'<p class="bad">No guardrail level is set, so guardrail loads are not checked.</p>':'')+(s.src==='import'&&!m.stairM.length?'<p class="note">No stair stringers were recognised, so the person-on-stair load is not checked. In a line model, put them on a layer named “Stair”.</p>':'')+fixes(d,c);
   $('stress-tb').innerHTML=memberTable(d)+extras(d,c);$('stress-stab').innerHTML=stabTable(d,c);sizeForm(d);
@@ -174,7 +178,8 @@ const active=()=>location.hash==='#platform'?drawPlatform():location.hash==='#st
 let timer=0;const busy=on=>document.querySelectorAll('.busy').forEach(e=>e.textContent=on?'Calculating…':'');
 const go=()=>{busy(true);setTimeout(()=>{try{active()}finally{busy(false)}},30)};const later=()=>{clearTimeout(timer);timer=setTimeout(go,300)};
 for(const id of ['v-platform','v-stress'])$(id).addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;s[k]=e.target.value;
-  if(k==='std'){const v=fromStd(s.std);for(const q in v)s[q]=String(v[q]);fillForm()}
+  if(k==='code'&&s.code!=='EC3'&&FRAME.MATERIALS[s.mat].alu)s.mat='ASTM A500 Grade B';
+  if(k==='std'||k==='code'){const v=fromStd(s.std,s.code);if(k==='code')for(const q of ['live','mass','at'])delete v[q];for(const q in v)s[q]=String(v[q]);fillForm()}
   if(k==='family'){s.pick={};s.ipick={}}
   if(k==='src')$('imp').hidden=s.src!=='import';
   if(['units','up','gap'].includes(k)&&raw)convert();
