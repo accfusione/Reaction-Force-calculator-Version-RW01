@@ -16,9 +16,10 @@ const OTHER=[['extra','Extra fixed weight, low down (kg)',0,0],['swivel','Wheel 
 const numbers=[...F1,...F2,...LOADS,...ADV,...OTHER];
 const fromStd=(k,code='EC3')=>{const s=ST[k],o={live:s.live,mass:s.mass,at:s.at,...Object.fromEntries(ADV.map(a=>[a[0],s[a[3]]]))};
   if(code!=='EC3')Object.assign(o,{gG:1.2,gQ:Math.max(1.6,s.gQ),gR:Math.max(1.6,s.gR)});return o}; // ASCE 7 load factors for LRFD
+const DIR={down:['Down',[0,0,-1]],up:['Up',[0,0,1]],px:['Sideways, +X',[1,0,0]],nx:['Sideways, −X',[-1,0,0]],py:['Sideways, +Y',[0,1,0]],ny:['Sideways, −Y',[0,-1,0]]};
 const START=()=>{const o={std:'EN131',code:'EC3',layout:'six',mat:'Steel S235',family:'round',src:'platform',units:'0',up:'auto',show:'all',gap:'60',wall:'3',sizing:'found',view:'real'};
-  [...F1,...F2,...LOADS,...OTHER].forEach(a=>o[a[0]]=String(a[3]??''));const s=fromStd('EN131');for(const k in s)o[k]=String(s[k]);return{...o,pick:{},ipick:{}}};
-let s=START();try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&ST[o.std])s={...s,...o,src:'platform'}}catch{}
+  [...F1,...F2,...LOADS,...OTHER].forEach(a=>o[a[0]]=String(a[3]??''));const s=fromStd('EN131');for(const k in s)o[k]=String(s[k]);return{...o,pick:{},ipick:{},own:{platform:[],import:[]}}};
+let s=START();try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&ST[o.std])s={...s,...o,src:'platform',own:{platform:[],import:[]}},Array.isArray(o.own?.platform)&&(s.own.platform=o.own.platform.filter(l=>l&&DIR[l.d]&&Array.isArray(l.p)&&+l.v>0))}catch{}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch{}};
 const nice=l=>l.replace(/ \([^)]*\)$/,'').toLowerCase();
 const val=a=>{const v=s[a[0]];if(a[0]==='wheelCap'&&v==='')return 0;const n=Number(v);if(String(v).trim()===''||!Number.isFinite(n))throw Error(`Enter a number for ${nice(a[1])}.`);if(a[2]==='>0'?n<=0:n<0)throw Error(`The value for ${nice(a[1])} must be ${a[2]==='>0'?'more than zero':'zero or more'}.`);return n};
@@ -39,17 +40,17 @@ class View{
     const w=this.box=document.createElement('div');w.className='cv';c.replaceWith(w);w.append(c);this.tags=new Map();
     c.addEventListener('pointerdown',e=>{p=[e.clientX,e.clientY];moved=0;c.setPointerCapture?.(e.pointerId)});
     c.addEventListener('pointermove',e=>{if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];moved+=Math.abs(dx)+Math.abs(dy);p=[e.clientX,e.clientY];this.yaw+=dx*.01;if(e.pointerType==='mouse')this.pitch=Math.min(1.57,Math.max(-.3,this.pitch+dy*.01));this.draw()});
-    c.addEventListener('pointerup',e=>{if(p&&moved<6&&this.tap){const r=c.getBoundingClientRect();this.tap(e.clientX-r.left,e.clientY-r.top)}p=null});c.addEventListener('pointercancel',()=>p=null)}
+    c.addEventListener('pointerup',e=>{if(p&&moved<6&&this.tap){const r=c.getBoundingClientRect();const q=[e.clientX-r.left,e.clientY-r.top];if(this.placing){if(this.add(...q))placing(null);else $(this.c.id==='plat-cv'?'plat-hint':'stress-hint').textContent='There is nothing there. Tap a tube, the platform or a tread.'}else this.tap(...q)}p=null});c.addEventListener('pointercancel',()=>p=null)}
   set(d){this.d=d;this.draw()}
   draw(){const d=this.d,c=this.c,W=c.clientWidth;if(!d||!W)return;const m=d.m,H=W<560?W*1.15:Math.min(560,W*.8),dpr=devicePixelRatio||1;c.style.height=H+'px';if(c.width!==Math.round(W*dpr)||c.height!==Math.round(H*dpr)){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr)}
     const x=c.getContext('2d'),probe=$('probe'),col=n=>{probe.style.color=`var(${n})`;return getComputedStyle(probe).color};x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
     const mn=[1e9,1e9,0],mx=[-1e9,-1e9,0];m.nodes.forEach(p=>p.forEach((v,k)=>{mn[k]=Math.min(mn[k],v);mx[k]=Math.max(mx[k],v)}));const ce=mn.map((v,k)=>(v+mx[k])/2),cy=Math.cos(this.yaw),sy=Math.sin(this.yaw),cp=Math.cos(this.pitch),sp=Math.sin(this.pitch);
     const rot=p=>{const a=p[0]-ce[0],b=p[1]-ce[1],h=p[2]-ce[2],u=a*cy-b*sy,v=a*sy+b*cy;return[u,h*cp-v*-sp*1,v*cp-h*sp]};
-    let ex=1,ey=1;const size=Math.max(...mx.map((v,k)=>v-mn[k])),mode=s.show||'all',loads=(d.loads||[]).filter(l=>mode==='all'?l.g!=='wheels':l.g.split(' ').includes(mode)).filter(l=>W>=560||l.v>0).map(l=>({...l,at:l.at.map(p=>[p,p.map((v,j)=>v-l.dir[j]*size*(l.g==='wheels'?.07:l.at.length>1?.07:.1))])}));
+    let ex=1,ey=1;const size=Math.max(...mx.map((v,k)=>v-mn[k])),mode=s.show||'all',loads=(d.loads||[]).filter(l=>mode==='all'?l.g!=='wheels':l.own!==undefined?mode!=='none'&&mode!=='wheels':l.g.split(' ').includes(mode)).filter(l=>W>=560||l.v>0).map(l=>({...l,at:l.at.map(p=>[p,p.map((v,j)=>v-l.dir[j]*size*(l.g==='wheels'?.07:l.at.length>1?.07:.1))])}));
     for(let i=0;i<8;i++){const q=rot([0,1,2].map(k=>(i>>k)&1?mx[k]:mn[k]));ex=Math.max(ex,Math.abs(q[0]));ey=Math.max(ey,Math.abs(q[1]))}
     for(const l of loads)for(const [,t] of l.at){const q=rot(t);ex=Math.max(ex,Math.abs(q[0]));ey=Math.max(ey,Math.abs(q[1]))}
     const k=Math.min((W/2-(loads.length&&W>=560?64:34))/ex,(H/2-44)/ey)*this.zoom,P=p=>{const q=rot(p);return[W/2+q[0]*k,H/2-q[1]*k,q[2]]};
-    const items=[],C={ink:col('--ink'),mid:col('--steel'),low:col('--u1'),hi:col('--u2'),bad:col('--bad'),deck:col('--deck'),bg:col('--panel'),up:col('--up'),acc:col('--acc')};
+    this.P=P;const items=[],C={ink:col('--ink'),mid:col('--steel'),low:col('--u1'),hi:col('--u2'),bad:col('--bad'),deck:col('--deck'),bg:col('--panel'),up:col('--up'),own:col('--own'),acc:col('--acc')};
     const poly=(pts,fill,stroke,a=1)=>{const q=pts.map(P);items.push({z:q.reduce((t,v)=>t+v[2],0)/q.length,f(){x.globalAlpha=a;x.beginPath();q.forEach((v,i)=>i?x.lineTo(v[0],v[1]):x.moveTo(v[0],v[1]));x.closePath();x.fillStyle=fill;x.fill();if(stroke){x.strokeStyle=stroke;x.lineWidth=1;x.stroke()}x.globalAlpha=1}})};
     const real=d.view!=='line',[x0,x1,y0,y1]=m.deck,z=m.deckZ;
     const mesh=real&&m.tris?.length&&m.tris.length<=80000;
@@ -62,18 +63,19 @@ class View{
     if(!real||d.edit)m.nodes.forEach(p=>{const q=P(p);x.fillStyle=C.ink;x.beginPath();x.arc(q[0],q[1],2.5,0,7);x.fill()});
     this.pts=m.nodes.map(P);x.font='600 14px Barlow,sans-serif';x.textAlign='center';x.textBaseline='middle';
     m.supports.forEach((v,i)=>{const q=this.pts[v];x.fillStyle=C.ink;x.beginPath();x.arc(q[0],q[1],11,0,7);x.fill();x.fillStyle=C.bg;x.fillText(i+1,q[0],q[1]+.5)});
+    if(this.placing||ownList().length){const o=[30,H-30];x.font='600 12px Barlow,sans-serif';for(const [n,v] of [['X',[1,0,0]],['Y',[0,1,0]],['Z',[0,0,1]]]){const q=rot(v.map((a,k)=>a+ce[k])),e=[o[0]+q[0]*20,o[1]-q[1]*20];x.strokeStyle=C.ink;x.lineWidth=1.5;x.beginPath();x.moveTo(...o);x.lineTo(...e);x.stroke();x.fillStyle=C.ink;if(Math.hypot(q[0],q[1])>.2)x.fillText(n,o[0]+q[0]*28,o[1]-q[1]*28)}}
     this.arrows(x,loads,P,C,W,H);
   }
   // Loads as arrows, each with a value that can be tapped and changed
   arrows(x,loads,P,C,W,H){
     const placed=[],seen=new Set(),line=(a,b,c,w,dash)=>{x.strokeStyle=c;x.lineWidth=w;x.setLineDash(dash||[]);x.beginPath();x.moveTo(...a);x.lineTo(...b);x.stroke();x.setLineDash([])};
-    this.m=loads;const L=loads.map(l=>{const c=l.ro?C.up:l.v>0?C.acc:C.mid,ar=l.at.map(([h,t])=>[P(h),P(t)]);
+    this.m=loads;const L=loads.map(l=>{const c=l.ro?C.up:l.own!==undefined?C.own:l.v>0?C.acc:C.mid,ar=l.at.map(([h,t])=>[P(h),P(t)]);
       for(const [h,t] of ar){const n=Math.hypot(h[0]-t[0],h[1]-t[1]);if(n<9){x.strokeStyle=x.fillStyle=c;x.lineWidth=2;x.beginPath();x.arc(h[0],h[1],7,0,7);x.stroke();x.beginPath();x.arc(h[0],h[1],2.5,0,7);x.fill();continue}
         const u=[(h[0]-t[0])/n,(h[1]-t[1])/n],q=Math.min(13,n*.5),e=[h[0]-u[0]*q,h[1]-u[1]*q];line(t.slice(0,2),e,C.bg,6);line(t.slice(0,2),e,c,l.v>0?3:1.5,l.v>0?null:[4,3]);
         if(l.v>0){x.fillStyle=c;x.beginPath();x.moveTo(h[0],h[1]);x.lineTo(e[0]-u[1]*6,e[1]+u[0]*6);x.lineTo(e[0]+u[1]*6,e[1]-u[0]*6);x.fill()}}
       const [h,t]=ar.reduce((a,b)=>l.ro?a:b[1][1]<a[1][1]?b:a),n=Math.hypot(h[0]-t[0],h[1]-t[1])||1;return{l,t,u:n<9?[0,-1]:[(t[0]-h[0])/n,(t[1]-h[1])/n]}});
-    for(const o of L){const id=o.l.id||o.l.k;seen.add(id);let b=this.tags.get(id);if(!b){b=document.createElement(o.l.ro?'span':'button');b.className='tag'+(o.l.ro?' ro':'');if(!o.l.ro){b.type='button';b.onclick=()=>this.change(id)}this.box.append(b);this.tags.set(id,b)}
-      const txt=(W<560&&!o.l.ro?'':o.l.n+' ')+`${f(o.l.v,2)} ${o.l.u}`;if(b.textContent!==txt){b.textContent=txt;if(!o.l.ro)b.setAttribute('aria-label',`${o.l.full}: ${f(o.l.v,2)} ${o.l.u}. Change`);b.title=o.l.full;b.w=0}b.classList.toggle('zero',!(o.l.v>0));if(!b.w){b.w=b.offsetWidth;b.h=b.offsetHeight}o.b=b}
+    for(const o of L){const id=o.l.id||o.l.k;seen.add(id);let b=this.tags.get(id);if(!b){b=document.createElement(o.l.ro?'span':'button');b.className='tag'+(o.l.ro?' ro':o.l.own!==undefined?' own':'');if(!o.l.ro){b.type='button';b.onclick=()=>{if(!this.dragged)this.change(id);this.dragged=false};if(o.l.own!==undefined)this.drag(b,o.l.own)}this.box.append(b);this.tags.set(id,b)}
+      const txt=(W<560&&!o.l.ro&&o.l.own===undefined?'':o.l.n+' ')+`${f(o.l.v,2)} ${o.l.u}`;if(b.textContent!==txt){b.textContent=txt;if(!o.l.ro)b.setAttribute('aria-label',`${o.l.full}: ${f(o.l.v,2)} ${o.l.u}. Change`);b.title=o.l.full;b.w=0}b.classList.toggle('zero',!(o.l.v>0));if(!b.w){b.w=b.offsetWidth;b.h=b.offsetHeight}o.b=b}
     this.tags.forEach((b,id)=>{if(!seen.has(id)){b.remove();this.tags.delete(id)}});
     // Wide screens: labels stand in a column on each side of the model, with a thin line to the arrow
     const xs=this.pts.map(p=>p[0]),lo=Math.min(...xs),hi=Math.max(...xs),wide=W>=560&&this.zoom<=1.01&&!L.some(o=>o.l.ro);
@@ -85,7 +87,36 @@ class View{
       const p=best?best.p:[cl(bx,w/2+3,W-w/2-3),cl(by,h/2+3,H-h/2-3)];placed.push([...p,w,h]);const e=[cl(o.t[0],p[0]-w/2,p[0]+w/2),cl(o.t[1],p[1]-h/2,p[1]+h/2)];if(Math.hypot(e[0]-o.t[0],e[1]-o.t[1])>8)line(o.t.slice(0,2),e,C.mid,1);
       o.b.style.left=p[0]+'px';o.b.style.top=p[1]+'px'}
   }
+  // Place on the model under a point of the picture: the nearest thing to the viewer
+  pick(x,y){const m=this.d.m,P=this.P,z=[];
+    for(const k of m.members){if(k.fixed)continue;const a=P(m.nodes[k.a]),b=P(m.nodes[k.b]),dx=b[0]-a[0],dy=b[1]-a[1],t=Math.min(1,Math.max(0,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(a[0]+t*dx-x,a[1]+t*dy-y);if(d<30)z.push({d,z:a[2]+t*(b[2]-a[2])-60,p:m.nodes[k.a].map((v,i)=>v+t*(m.nodes[k.b][i]-v)),g:k.g,k})}
+    for(const q of surfaces(m)){const [a,b,,e]=q.map(P),u=[b[0]-a[0],b[1]-a[1]],v=[e[0]-a[0],e[1]-a[1]],D=u[0]*v[1]-u[1]*v[0];if(Math.abs(D)<4)continue;const s1=((x-a[0])*v[1]-(y-a[1])*v[0])/D,t=(u[0]*(y-a[1])-u[1]*(x-a[0]))/D;if(s1<0||s1>1||t<0||t>1)continue;const p=q[0].map((c,i)=>c+s1*(q[1][i]-c)+t*(q[3][i]-c));z.push({d:0,z:P(p)[2],p,g:''})}
+    const near=z.filter(c=>c.d<7),hit=near.length?near.reduce((a,b)=>b.z<a.z?b:a):z.length?z.reduce((a,b)=>b.d<a.d?b:a):null;if(!hit)return null;
+    hit.all=[hit,...z.filter(c=>c!==hit&&c.d<12).sort((a,b)=>a.z-b.z)];return hit}
+  drag(b,i){let st=null;b.addEventListener('pointerdown',e=>{st=[e.clientX,e.clientY];this.dragged=false;b.setPointerCapture(e.pointerId)});
+    b.addEventListener('pointermove',e=>{if(!st)return;if(!this.dragged&&Math.hypot(e.clientX-st[0],e.clientY-st[1])<7)return;this.dragged=true;const r=this.c.getBoundingClientRect(),h=this.pick(e.clientX-r.left,e.clientY-r.top),l=this.d.loads.find(q=>q.own===i);if(h&&l&&ownList()[i]){ownList()[i].p=h.p.map(Math.round);l.at=[h.p];this.draw()}});
+    const end=()=>{if(st&&this.dragged){save();later()}st=null};b.addEventListener('pointerup',end);b.addEventListener('pointercancel',end)}
+  add(x,y){const h=this.pick(x,y),m=this.d.m,L=ownList();if(!h)return false;const [x0,x1,y0,y1]=m.deck,cy=(y0+y1)/2;
+    // A push outward on a rail, a downward load on everything else
+    const choice=h.all.map(c=>{const k=c.k,rail=/guard|hand|rail/i.test(c.g);let d='down';if(rail){const a=m.nodes[k.a],b=m.nodes[k.b],across=Math.abs(b[1]-a[1])>Math.abs(b[0]-a[0]);d=across?(c.p[0]<(x0+x1)/2?'nx':'px'):c.p[1]<cy?'ny':'py'}
+      return{t:c.g||(Math.abs(c.p[2]-m.deckZ)<30?'Platform':'Tread'),l:{p:c.p.map(Math.round),v:rail?'0.3':'1',u:'kN',d}}});
+    L.push({...choice[0].l});this.fresh();save();this.changeOwn(L.length-1,choice);return true}
+  fresh(){this.d.loads=[...this.d.loads.filter(l=>l.own===undefined),...ownList().map((l,i)=>({id:'own'+i,own:i,n:`Load ${i+1}:`,u:l.u,v:+l.v,g:'own',at:[l.p],dir:DIR[l.d][1],full:`Load ${i+1}, ${DIR[l.d][0].toLowerCase()}`}))];this.draw()}
+  changeOwn(i,isNew){
+    this.box.querySelector('form')?.remove();const L=ownList(),l=L[i],keep=JSON.stringify(l),e=document.createElement('form');let done=false;e.className='tagedit wide';e.noValidate=true;
+    e.innerHTML=`<strong>Load ${i+1}</strong><div class="two"><label>Value<input name="v" type="number" inputmode="decimal" step="any" min="0"></label><label>Unit<select name="u"><option>kN</option><option>kg</option></select></label></div><label>Direction<select name="d">${Object.entries(DIR).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select></label>${isNew?.length>1?`<label>Place on<select name="on">${isNew.map((c,k)=>`<option value="${k}">${esc(c.t)}${k?' (behind)':''}</option>`).join('')}</select></label>`:''}
+<details><summary>Exact position (mm)</summary><div class="three">${['X','Y','Height'].map((t,k)=>`<label>${t}<input name="p${k}" type="number" step="any"></label>`).join('')}</div></details><p class="bad" hidden></p><div class="bt"><button>Apply</button><button type="button" name="del">Delete</button></div>`;
+    const q=e.elements;q.v.value=l.v;q.u.value=l.u;q.d.value=l.d;l.p.forEach((v,k)=>q['p'+k].value=v);this.box.append(e);
+    const W=this.box.clientWidth,H=this.box.clientHeight,t=this.P(l.p),w=e.offsetWidth,h=e.offsetHeight;e.style.left=Math.min(W-w-4,Math.max(4,t[0]<W/2?t[0]+30:t[0]-w-30))+'px';e.style.top=Math.min(Math.max(4,H-h-4),Math.max(4,t[1]-h/2))+'px';q.v.focus({preventScroll:true});q.v.select();
+    const read=()=>{const v=Number(q.v.value);if(q.v.value.trim()===''||!(v>0))throw Error('Enter a value of more than zero, or delete the load.');const p=[0,1,2].map(k=>Number(q['p'+k].value));if(!p.every(Number.isFinite)||[0,1,2].some(k=>q['p'+k].value.trim()===''))throw Error('Enter a number for each position.');Object.assign(l,{v:q.v.value,u:q.u.value,d:q.d.value,p:p.every((x,k)=>x===l.p[k])?l.p:snap(this.d.m,p).map(Math.round)})};
+    const finish=()=>{done=true;e.remove();this.fresh();save();later();this.tags.get('own'+i)?.focus({preventScroll:true})};
+    e.onsubmit=x=>{x.preventDefault();try{read();finish()}catch(b){const m=e.querySelector('.bad');m.textContent=b.message;m.hidden=false}};
+    if(q.on)q.on.onchange=()=>{Object.assign(l,isNew[q.on.value].l);q.v.value=l.v;q.d.value=l.d;l.p.forEach((v,k)=>q['p'+k].value=v);this.fresh()};q.d.onchange=()=>{l.d=q.d.value;this.fresh()};q.del.onclick=()=>{L.splice(i,1);finish()};
+    e.onkeydown=x=>{if(x.key==='Escape'){x.stopPropagation();if(isNew)L.splice(i,1);else Object.assign(l,JSON.parse(keep));finish()}};
+    e.addEventListener('focusout',()=>setTimeout(()=>{if(done||e.contains(document.activeElement)||!document.hasFocus()||!e.isConnected)return;try{read()}catch{Object.assign(l,JSON.parse(keep))}finish()}));
+  }
   change(id){ // small form over the label
+    if(id.startsWith('own'))return this.changeOwn(+id.slice(3));
     this.box.querySelector('form')?.remove();const l=this.m.find(q=>(q.id||q.k)===id),b=this.tags.get(id),a=numbers.find(q=>q[0]===l.k),e=document.createElement('form');let done=false;e.className='tagedit';e.noValidate=true;
     e.innerHTML=`<label>${esc(a[1])}<input type="number" inputmode="decimal" step="any" min="0"></label>${l.k==='Hf'?'<label>Acts at<select><option value="deck">Platform level</option><option value="rail">Top of guardrail</option></select></label>':''}<p class="bad" hidden></p><button>Apply</button>`;
     const i=e.querySelector('input'),t=e.querySelector('select');i.value=s[l.k];if(t)t.value=s.at;this.box.append(e);
@@ -95,6 +126,13 @@ class View{
     e.onsubmit=q=>{q.preventDefault();apply()};e.onkeydown=q=>{if(q.key==='Escape'){q.stopPropagation();close()}};e.addEventListener('focusout',()=>setTimeout(()=>{if(!done&&!e.contains(document.activeElement)&&document.hasFocus()){if(!apply())close()}}));
   }
 }
+// Loads placed by the user
+const ownList=()=>s.own[s.src==='import'?'import':'platform'],kN=l=>l.u==='kg'?l.v*G/1000:+l.v;
+const surfaces=m=>{const [x0,x1,y0,y1]=m.deck,z=m.deckZ,q=(a,b,e,g,h)=>[[a,e,h],[b,e,h],[b,g,h],[a,g,h]],o=[];if(m.plates?.length)for(const [a,b,e,g,h] of m.plates)o.push(q(a,b,e,g,h));else{o.push(q(x0,x1,y0,y1,z));for(let i=1;i<=(m.steps||0);i++){const t=i/(m.steps+1),a=x1+t*m.run;o.push(q(a-20,a+210,y0,y1,z-t*(z-m.hw)))}}return o};
+// Closest place on the model: a tube, the deck or a tread
+function snap(m,p){let b=[1e9,p];const see=c=>{const d=Math.hypot(...c.map((v,k)=>v-p[k]));if(d<b[0])b=[d,c]},cl=(v,a,z)=>Math.min(Math.max(a,z),Math.max(Math.min(a,z),v));
+  for(const k of m.members){if(k.fixed)continue;const a=m.nodes[k.a],d=m.nodes[k.b].map((v,i)=>v-a[i]),t=cl(d.reduce((q,v,i)=>q+v*(p[i]-a[i]),0)/d.reduce((q,v)=>q+v*v,0),0,1);see(a.map((v,i)=>v+t*d[i]))}
+  for(const q of surfaces(m))see([cl(p[0],q[0][0],q[1][0]),cl(p[1],q[0][1],q[2][1]),q[0][2]]);return b[1]}
 // Where each load acts on the model. at: arrow tips, dir: direction of the force
 function loadList(d,o){
   const m=d.m,[x0,x1,y0,y1]=m.deck,z=m.deckZ,cx=(x0+x1)/2,cy=(y0+y1)/2,L=x1-x0,B=y1-y0,D=[0,0,-1],out=[],mid=k=>m.nodes[k.a].map((v,i)=>(v+m.nodes[k.b][i])/2);
@@ -109,6 +147,7 @@ function loadList(d,o){
   if(R.length){const by=(fn)=>R.reduce((a,b)=>fn(mid(b))+b.L*1e-3>fn(mid(a))+a.L*1e-3?b:a),dirOf=k=>{const a=m.nodes[k.a],b=m.nodes[k.b],l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=[-(b[1]-a[1])/l,(b[0]-a[0])/l,0],c=mid(k);return n[0]*(c[0]-cx)+n[1]*(c[1]-cy)<0?n.map(v=>-v):n};
     const far=by(p=>p[1]),near=by(p=>-p[1]),end=by(p=>-p[0]),along=k=>[.15,.38,.62,.85].map(t=>m.nodes[k.a].map((v,i)=>v+t*(m.nodes[k.b][i]-v)));
     add('rail','Handrail push','kN','rail',[mid(far)],dirOf(far));add('line','Handrail line','kN/m','rail',along(end),dirOf(end));add('railDown','Handrail down','kN','rail',[mid(near)])}
+  ownList().forEach((l,i)=>out.push({id:'own'+i,own:i,n:`Load ${i+1}:`,u:l.u,v:+l.v,g:'own',at:[l.p],dir:DIR[l.d][1],full:`Load ${i+1}, ${DIR[l.d][0].toLowerCase()}`}));
   d.wh.rmax.forEach((r,i)=>out.push({id:'w'+i,ro:true,n:`${i+1}:`,u:'kN',v:r/1000,g:'wheels',at:[m.nodes[m.supports[i]].map((v,k)=>k===2?v-60:v)],dir:[0,0,1],full:`Highest load on wheel ${i+1}`}));
   return out;
 }
@@ -137,20 +176,20 @@ const box=document.createElement('div');box.innerHTML=`<h3>3D model</h3>${pick('
 <div class="two">${pick('units','File units',[['0','Automatic'],['1','mm'],['10','cm'],['1000','m'],['25.4','inch'],['304.8','feet']])}${pick('up','Up axis',[['auto','Automatic'],['z','Z'],['y','Y']])}</div><label>Join tube ends within (mm)<input data-k="gap" type="number" inputmode="decimal" step="any" min="0"></label>
 <div id="levels"><label>Deck level<select id="deckZ"></select></label><label>Top guardrail level<select id="railZ"></select></label><div id="found">${pick('sizing','Tube sizes',[['found','Check the sizes in the model'],['auto','Recommend sizes']])}<label>Wall thickness if unknown (mm)<input data-k="wall" type="number" inputmode="decimal" step="any" min="0"></label></div><button id="edit" aria-pressed="false">Choose wheel positions</button><p class="note" id="edit-note" hidden>Tap a joint in the picture to add or remove a wheel.</p></div></div>`;
 $('slot-platform').append(box);const place=()=>{const t=$(location.hash==='#stress'?'slot-stress':'slot-platform');if(box.parentNode!==t)t.append(box)};
-for(const id of ['plat-bt','stress-bt'])$(id).insertAdjacentHTML('beforeend',`<label class="show">Loads shown<select data-k="show"><option value="all">All loads</option><option value="tip">Overturning</option><option value="deck">On the platform</option><option value="rail">Handrail</option><option value="wheels">Wheel loads</option><option value="none">None</option></select></label>`);
+for(const id of ['plat','stress'])$(id+'-bt').insertAdjacentHTML('afterbegin',`<button type="button" class="add" id="${id}-add" aria-pressed="false">Add load</button>`),$(id+'-bt').insertAdjacentHTML('beforebegin',`<p class="note hint" id="${id}-hint" role="status">Tap a value to change it. Drag your own loads to move them.</p>`),$(id+'-bt').insertAdjacentHTML('beforeend',`<label class="show">Loads shown<select data-k="show"><option value="all">All loads</option><option value="own">My loads</option><option value="tip">Overturning</option><option value="deck">On the platform</option><option value="rail">Handrail</option><option value="wheels">Wheel loads</option><option value="none">None</option></select></label>`);
 const fillForm=()=>{document.querySelectorAll('#v-platform [data-k],#v-stress [data-k]').forEach(e=>e.value=s[e.dataset.k]);$('std-note').textContent=ST[s.std].note;$('code-note').textContent=CODE_NOTE[s.code];$('imp').hidden=s.src!=='import';$('own').hidden=s.src==='import'};
 
 /* ---------- results ---------- */
 let raw=null,rawName='',model=null,fileErr='',editing=false,last={},sel=null;
-const tapWheel=(v,x,y)=>{if(!editing||!model||s.src!=='import')return false;let b=-1,d=24;v.pts.forEach((p,i)=>{const q=Math.hypot(p[0]-x,p[1]-y);if(q<d&&model.nodes[i][2]<model.deckZ-50){d=q;b=i}});if(b>=0){const i=model.supports.indexOf(b);i>=0?model.supports.splice(i,1):model.supports.push(b);later()}return true};
+const tapWheel=(v,x,y)=>{if(!editing||!model||s.src!=='import')return false;let b=-1,d=24;v.pts.slice(0,model.nodes.length).forEach((p,i)=>{const q=Math.hypot(p[0]-x,p[1]-y);if(q<d&&model.nodes[i][2]<model.deckZ-50){d=q;b=i}});if(b>=0){const i=model.supports.indexOf(b);i>=0?model.supports.splice(i,1):model.supports.push(b);later()}return true};
 const v1=new View($('plat-cv'),(x,y)=>tapWheel(v1,x,y)),v2=new View($('stress-cv'),(x,y)=>{if(tapWheel(v2,x,y))return;
   let b=null,d=16;v2.seg.forEach(([p,q,i])=>{if(v2.d.m.members[i].fixed)return;const l=(q[0]-p[0])**2+(q[1]-p[1])**2||1,t=Math.min(1,Math.max(0,((x-p[0])*(q[0]-p[0])+(y-p[1])*(q[1]-p[1]))/l)),e=Math.hypot(p[0]+t*(q[0]-p[0])-x,p[1]+t*(q[1]-p[1])-y);if(e<d){d=e;b=i}});sel=b;showMember()});
 buttons('plat-bt',v1);buttons('stress-bt',v2);
 const dl=(id,a)=>$(id).innerHTML=a.map(([t,d])=>`<div><dt>${t}</dt><dd>${d}</dd></div>`).join('');
 const table=(h,r)=>`<div class="scroll"><table><thead><tr>${h.map((t,i)=>`<th${i?' class="n"':''}>${t}</th>`).join('')}</tr></thead><tbody>${r.map(c=>`<tr>${c.map((t,i)=>`<td${i?' class="n"':''}>${t}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const memberTable=d=>table(['Member','Size (mm)','Stress (N/mm²)','Used'],d.groups.map(g=>{const b=d.r.group[g];return[`${esc(g)}<small>${b.t}${b.why==='buckling'?', buckling':''}</small>`,b.sec.name,f(b.stress),`${pc(b.u)}<br>${mark(b.u<=1)}`]}));
-const extras=(d,c)=>`<p class="note">Deck sag is ${pc(d.r.sag)} of the span / 200 limit. The guardrail moves ${f(d.r.sway)} mm; the limit is ${f(c.sway)} mm. Critical load factor of the frame: ${d.r.acr>1000?'over 1000':f(d.r.acr)}${d.r.acr<10?' (below 10, so second-order effects are included)':''}. Strength code: ${PLATFORM.CODES[c.code]}. ${d.r.cases} load cases checked.${d.r.tips?` In ${d.r.tips} of them the factored load would tip the platform, so the wheels were treated as held down to find the member stress. Overturning is judged in its own check.`:''}</p>`;
-const stabTable=(d,c)=>table(['Tips','Factor in use','Factor empty','Side force that tips it'],d.st.edges.map(e=>[`${e.name}${e.step!==null&&e.step<10?`<small>person on overhanging stair: ${f(Math.floor(e.step*100)/100,2)}</small>`:''}`,f(Math.floor(e.occ*100)/100,2),e.empty>99?'over 99':f(Math.floor(e.empty*100)/100,2),`${f(e.tipUser,2)} kN<small>empty: ${f(e.tipEmpty,2)} kN</small>${mark(e.ok)}`]));
+const extras=(d,c)=>`<p class="note">Deck sag is ${pc(d.r.sag)} of the span / 200 limit. The guardrail moves ${f(d.r.sway)} mm; the limit is ${f(c.sway)} mm. Critical load factor of the frame: ${d.r.acr>1000?'over 1000':f(d.r.acr)}${d.r.acr<10?' (below 10, so second-order effects are included)':''}. Strength code: ${PLATFORM.CODES[c.code]}. ${d.r.cases} load cases checked.${ownList().length?' Your loads are checked on their own and together with the full platform load, with the live load factor. They are not added to the side force of the standard.':''}${d.r.tips?` In ${d.r.tips} of them the factored load would tip the platform, so the wheels were treated as held down to find the member stress. Overturning is judged in its own check.`:''}</p>`;
+const stabTable=(d,c)=>table(['Tips','Factor in use','Factor empty','Side force that tips it'],d.st.edges.map(e=>[`${e.name}${e.step!==null&&e.step<10?`<small>person on overhanging stair: ${f(Math.floor(e.step*100)/100,2)}</small>`:''}`,`${e.std>99?'over 99':f(Math.floor(e.std*100)/100,2)}${e.own!==null?`<small>your loads: ${e.own>99?'over 99':f(Math.floor(e.own*100)/100,2)}</small>`:''}`,e.empty>99?'over 99':f(Math.floor(e.empty*100)/100,2),`${f(e.tipUser,2)} kN<small>empty: ${f(e.tipEmpty,2)} kN</small>${mark(e.ok)}`]));
 const fixes=(d,c)=>{const bad=d.st.edges.filter(e=>!e.ok);if(!bad.length)return'';const o=[],side=bad.find(e=>e.name==='Sideways'&&e.wider>0),bal=Math.max(...bad.map(e=>e.ballast));
   if(side)o.push(`widen the wheel spacing by about ${f(Math.ceil(side.wider/10)*10,0)} mm`);if(bal>0)o.push(`add about ${f(Math.ceil(bal/5)*5,0)} kg of fixed weight low down`);
   return`<p class="bad">The platform does not have the needed overturning factor of ${f(c.fos,2)}.${o.length?` To pass the in-use check, ${o.join(', or ')}.`:' Use a wider wheel base.'}</p>`};
@@ -170,6 +209,9 @@ function chart(d,c){
 }
 // The model in use, its main dimensions and the design options
 function setup(o){
+  const u=base(o),L=ownList();L.forEach(l=>{l.p=snap(u.m,l.p).map(Math.round)});u.m=PLATFORM.place(u.m,L.map(l=>({p:l.p,F:DIR[l.d][1].map(v=>v*kN(l)*1000)})));return u;
+}
+function base(o){
   if(s.src!=='import'){const g=geo(o);return{m:PLATFORM.generate(g),g,opt:{family:s.family,mat:s.mat,pick:s.pick,wall:3}}}
   if(!model)throw Object.assign(Error(raw||fileErr?'':'Choose a 3D model file to start.'),{none:true});
   const wall=Number(s.wall),m=model;if(!(wall>0))throw Error('Enter a wall thickness of more than zero.');
@@ -206,7 +248,7 @@ function compare(){
   const rows=[];try{const o=inputs(),{m,g,opt}=setup(o);for(const k in ST){const t=ST[k],q={...o,...fromStd(k,s.code),mass:o.mass},c={...q,H:q.Hf,at:t.at,code:s.code},d=PLATFORM.design(m,c,o.mass,opt),rate=PLATFORM.rating(d,c,t.cap,o.wheelCap),e=d.st.edges.reduce((a,b)=>b.occ<a.occ?b:a),lim=limits(t,g,d.st).filter(x=>!x[1]);
     const bad=[!d.st.ok&&'overturning',!d.r.ok&&'member strength',o.wheelCap&&d.wh.need>o.wheelCap&&'wheels',lim.length&&'limits: '+lim.map(x=>x[0].toLowerCase()).join('; '),d.st.ok&&d.r.ok&&rate.mass<o.mass-9.999&&`rating below your ${f(o.mass,0)} kg`].filter(Boolean);
     rows.push([`${t.name}<br>${mark(!bad.length)}${bad.length?`<small>fails on ${bad.join(', ')}</small>`:''}`,`${f(Math.floor(e.occ*100)/100,2)}<small>needs ${f(c.fos,2)}</small>`,f(d.wh.size,0)+' kg',rate.mass?f(rate.mass,0)+' kg':'none'])}
-    $('cmp').innerHTML=table(['Standard','Overturning factor','Each wheel','User rating'],rows)+'<p class="note">Each row uses your platform size, rated mass, dead load and wind with that standard’s own live load, forces and factors, before any changes you made to them.</p>'}catch(e){$('cmp').innerHTML=`<p class="bad">${esc(e.message)}</p>`}
+    $('cmp').innerHTML=table(['Standard','Overturning factor','Each wheel','User rating'],rows)+'<p class="note">Each row uses your platform size, rated mass, dead load and wind with that standard’s own live load, forces and factors, before any changes you made to them. Loads you placed on the model are included.</p>'}catch(e){$('cmp').innerHTML=`<p class="bad">${esc(e.message)}</p>`}
 }
 $('cmp-go').onclick=()=>{busy(true);setTimeout(()=>{compare();busy(false)},30)};
 function sizeForm(d){const store=s.src==='import'?s.ipick:s.pick,lib=FRAME.SECTIONS[s.family];if(!$('sizes'))return;
@@ -241,7 +283,7 @@ function convert(){
 // STEP and IGES go through a separate reader, loaded only when it is needed
 const cad=(kind,b)=>new Promise((ok,no)=>{const web='Open the calculator from its web address and online to read STEP and IGES files.';if(location.protocol==='file:')return no(Error(web));
   const w=new Worker('cad-worker.js'),end=(fn,v)=>{w.terminate();fn(v)};w.onerror=()=>end(no,Error('The STEP and IGES reader could not start. '+web));w.onmessage=({data})=>data.meshes?end(ok,data.meshes):end(no,Error(data.load?'The STEP and IGES reader could not be loaded. '+web:'This file could not be read. Export it again, or use SAT or the Inventor assembly file.'));w.postMessage({kind,bytes:b},[b])});
-$('file').addEventListener('change',async e=>{const x=e.target.files[0];if(!x)return;raw=null;model=null;s.ipick={};rawName=x.name;$('file-info').textContent='Reading the file.';$('file-err').hidden=true;
+$('file').addEventListener('change',async e=>{const x=e.target.files[0];if(!x)return;raw=null;model=null;s.ipick={};s.own.import=[];rawName=x.name;$('file-info').textContent='Reading the file.';$('file-err').hidden=true;
   try{if(x.size>80e6)throw Error('This file is larger than 80 MB. Export it with a coarser quality.');const b=await x.arrayBuffer();await new Promise(r=>setTimeout(r,30));s.up='auto';s.units='0';raw=IMPORT.isCad(x.name)?IMPORT.fromMeshes(await cad(IMPORT.isCad(x.name),b)):IMPORT.parse(x.name,b);convert();fillForm();if(model)busy(true);await new Promise(r=>setTimeout(r,30))}catch(q){fileErr=q.message;$('file-info').textContent=''}save();active();busy(false)});
 const levels=()=>{try{IMPORT.setLevels(model,+$('deckZ').value,+$('railZ').value);if(+$('railZ').value&&+$('railZ').value<=+$('deckZ').value)throw Error('The guardrail level must be above the deck level.');fileErr=''}catch(e){fileErr=e.message}active();if(fileErr){$('stress-out').hidden=$('plat-out').hidden=true}};
 $('deckZ').onchange=$('railZ').onchange=levels;
@@ -251,6 +293,9 @@ const example=k=>{try{const o=inputs(),{m,opt}=setup(o),d=PLATFORM.design(m,cond
 $('ex-dxf').onclick=()=>example('dxf');$('ex-stl').onclick=()=>example('stl');
 
 /* ---------- events ---------- */
+// Placing mode: the next tap on the picture puts a load there
+function placing(v){for(const [w,a,h] of [[v1,'plat-add','plat-hint'],[v2,'stress-add','stress-hint']]){const on=w===v&&!w.placing;w.placing=on;w.c.classList.toggle('aim',on);$(a).setAttribute('aria-pressed',on);$(a).textContent=on?'Cancel':'Add load';$(h).textContent=on?'Tap a tube, the platform or a tread to place the load there.':'Tap a value to change it. Drag your own loads to move them.';if(w.d)w.draw()}}
+$('plat-add').onclick=()=>placing(v1);$('stress-add').onclick=()=>placing(v2);
 const active=()=>{place();return location.hash==='#platform'?drawPlatform():location.hash==='#stress'?drawStress():0};
 let timer=0;const busy=on=>document.querySelectorAll('.busy').forEach(e=>e.textContent=on?'Calculating…':'');
 const go=()=>{busy(true);setTimeout(()=>{try{active()}finally{busy(false)}},30)};const later=()=>{clearTimeout(timer);timer=setTimeout(go,300)};
@@ -262,7 +307,7 @@ for(const id of ['v-platform','v-stress'])$(id).addEventListener('input',e=>{con
   if(k==='show'){fillForm();save();v1.draw();v2.draw();return}
   if(['units','up','gap'].includes(k)&&raw)convert();
   save();later()});
-$('plat-reset').onclick=()=>{const k=START();s={...s,...k,src:s.src,ipick:s.ipick,units:s.units,up:s.up};fillForm();save();go()};
+$('plat-reset').onclick=()=>{const k=START();s={...s,...k,own:{...s.own,platform:[]},src:s.src,ipick:s.ipick,units:s.units,up:s.up};fillForm();save();go()};
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{s.view=b.dataset.view;document.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-pressed',x===b));save();v2.set({...v2.d,view:s.view})});
 document.querySelectorAll('[data-view]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.view===s.view));
 place();fillForm();addEventListener('hashchange',go);go();

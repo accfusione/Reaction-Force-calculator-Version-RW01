@@ -2,6 +2,8 @@
 
 A browser calculator for simply supported beam reactions, anchor bolt forces, bolted steel end plate connections under tension, shear and moment, and mobile access platforms with stairs: overturning, wheel loads, member sizes, user rating, and member stresses from an imported 3D model (Inventor IAM, STEP, IGES, SAT, STL, OBJ, DXF or CSV). It has no account or sign-in, and works offline after the first visit.
 
+On the Mobile platform and Member stress screens, loads are shown on the 3D model and can be edited there. **Add load** places your own point loads on any tube, on the deck or on a tread. They count in overturning, wheel loads and member strength.
+
 The beam and anchor bolt tabs calculate forces only. The steel connection tab checks the bolts, end plate, welds and beam end to EN 1993-1-8:2005 or AISC 360. It does not check the column or other support beyond bolt bearing and punching. Design-code values are in `CODE` and `AISC` in `connection.js`. Run the tests with `node --test`. Have a qualified engineer verify any real design.
 
 ## Host it
