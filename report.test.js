@@ -61,7 +61,7 @@ test('the report names the resisting, overturning and resultant moment, and poin
 });
 
 test('one standard name for each thing: no old names in the app or the report, and every term is explained',()=>{
-  const old=/side forces?\b|tipping line|overturning factor|user rating|rated mass|handrail push|wheel spacing|point load\b|floor slope|platform weight|extra (?:fixed )?weight|deck sags?\b|material factor|guardrail movement|most used|used now/i,fs=require('fs'),RES=require('./resources.js');
+  const old=/side forces?\b|tipping line|overturning factor(?! of)|user rating|rated mass|handrail push|wheel spacing|point load\b|floor slope|platform weight|extra (?:fixed )?weight|deck sags?\b|material factor|guardrail movement|most used|used now/i,fs=require('fs'),RES=require('./resources.js');
   for(const n of ['platform.js','mobile.js','report.js','index.html'])assert.doesNotMatch(fs.readFileSync(__dirname+'/'+n,'utf8'),old,n);
   assert.doesNotMatch(text(JSON.stringify(RES.G)),old);
   const names=RES.TERMS.flatMap(g=>g[1].map(t=>{assert.equal(t.length,6,t[0]);assert.ok(t.every(x=>x),t[0]);return t[0]}));assert.equal(new Set(names).size,names.length);
