@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reaction force calculator</title>
+<meta name="claude:search" content="An engineering calculator with two views: support reactions of a simply supported beam, and forces in the anchor bolts of a base plate on a concrete plinth. A person types loads and sizes and sees a labelled drawing, shear and moment diagrams, and results update live. White page with a red-oxide header.">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#9c3520">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1715);--ink:light-dark(#231c19,#f4ece7);--soft:light-dark(#655a54,#bfb1a9);--panel:light-dark(#efebe8,#2a2421);--line:light-dark(#8d817a,#81746c);--ox:light-dark(#9c3520,#8a2f1d);--acc:light-dark(#9c3520,#ff9b80);--steel:light-dark(#4b4a4c,#a9a6a6);--conc:light-dark(#c9c2bb,#5a514b);--up:light-dark(#075a8c,#7cc6f2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+header,main,footer{padding:24px max(16px,calc((100vw - 1200px)/2))}
+header{background:var(--ox);color:#fff;padding-bottom:0}
+h1{font:600 clamp(32px,5vw,44px)/1.05 "Barlow Semi Condensed",sans-serif;margin:0 0 18px}
+h2{font:600 24px/1.2 "Barlow Semi Condensed",sans-serif;margin:0 0 14px}
+h3{font-size:16px;margin:22px 0 6px}
+nav{display:flex;gap:4px}
+nav a{color:#fff;text-decoration:none;padding:11px 18px;min-height:46px;font-weight:600}
+nav a[aria-current]{background:var(--bg);color:var(--ink)}
+.v{display:grid;grid-template-columns:minmax(0,290px) minmax(0,1fr);gap:36px}
+label{display:block;font-weight:500;margin-bottom:12px}
+input,select,button{font:inherit;min-height:44px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 10px;border-radius:3px}
+input,select{width:100%;display:block;margin-top:3px}
+button{cursor:pointer;font-weight:600}
+:focus-visible{outline:3px solid var(--up);outline-offset:2px}
+.ld{display:grid;grid-template-columns:1fr 1fr 44px;gap:8px;align-items:end}.ld button{margin-bottom:12px;padding:0}
+.bt{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+svg{display:block;width:100%;background:var(--panel)}
+svg text{font:600 14px Barlow,sans-serif;fill:var(--ink)}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:16px;margin:20px 0}
+dt{color:var(--soft)}dd{margin:0;font:600 28px/1.2 "Barlow Semi Condensed",sans-serif}
+.err{color:var(--acc);font-weight:600;font-size:18px}
+.note{color:var(--soft);max-width:68ch}
+footer{background:var(--panel)}footer p,footer ul{max-width:75ch;margin:0 0 10px}footer ul{padding-left:20px}
+@media(max-width:680px){.v{grid-template-columns:minmax(0,1fr);gap:26px}}
+</style></head><body>
+<header><h1>Reaction force calculator</h1>
+<nav aria-label="Calculators"><a href="#beam">Steel beam</a><a href="#bolts">Anchor bolts</a></nav></header>
+<main>
+<section class="v" id="v-beam"><div>
+<h2>Beam and loads</h2>
+<label>Span between supports (m)<input id="span" type="number" inputmode="decimal" step="any" min="0"></label>
+<label>Uniform load, full span (kN/m)<input id="udl" type="number" inputmode="decimal" step="any" min="0"></label>
+<h3>Point loads, downward</h3><div id="loads"></div>
+<div class="bt"><button id="add">Add load</button><button class="reset">Reset example</button></div>
+</div><div aria-live="polite"><p class="err" id="beam-err" hidden></p><div id="beam-out"><svg id="beam-svg" role="img" aria-label="Beam with loads, reactions, shear and moment diagrams"></svg><dl id="beam-dl"></dl>
+<p class="note">Supports are a pin on the left and a roller on the right. Include beam self-weight in the uniform load.</p></div></div></section>
+<section class="v" id="v-bolts" hidden><div>
+<h2>Base plate and loads</h2>
+<label>Vertical load (kN)<input id="axial" type="number" inputmode="decimal" step="any" min="0"></label>
+<label>Vertical load direction<select id="dir"><option value="up">Uplift</option><option value="down">Downward</option></select></label>
+<label>Shear, total (kN)<input id="shear" type="number" inputmode="decimal" step="any" min="0"></label>
+<label>Moment (kNm)<input id="moment" type="number" inputmode="decimal" step="any" min="0"></label>
+<label>Bolt rows<select id="rows"><option>2</option><option>3</option><option>4</option></select></label>
+<label>Bolts in each row<select id="cols"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+<label>Spacing between rows (mm)<input id="gap" type="number" inputmode="decimal" step="any" min="0"></label>
+<button class="reset">Reset example</button>
+</div><div aria-live="polite"><p class="err" id="bolts-err" hidden></p><div id="bolts-out"><svg id="bolts-svg" role="img" aria-label="Side view of base plate on concrete plinth with force per bolt in each row"></svg><dl id="bolts-dl"></dl><p class="note" id="bolts-note"></p></div></div></section>
+</main>
+<footer><h2>What this does not check</h2>
+<ul><li>This gives forces only. It applies no load or safety factors.</li>
+<li>Bolts: assumes a rigid plate, equal shear in every bolt, and moment about one axis.</li>
+<li>Bolt steel, concrete cone breakout, pull-out, edge distance and combined tension and shear need a design code such as ACI 318 or EN 1992-4.</li>
+<li>Beam bending strength, deflection and buckling are not checked.</li></ul>
+<p>Use it for learning and preliminary work. Have a qualified engineer verify any real design. The starting values are examples.</p></footer>
+<script>{
+const $=i=>document.getElementById(i),KEY='reaction-calc-1';
+const example=()=>({span:'6',udl:'0',loads:[['30','2']],axial:'20',dir:'up',shear:'40',moment:'12',rows:'2',cols:'2',gap:'300'});
+const ids=['span','udl','axial','dir','shear','moment','rows','cols','gap'];
+let s=example();
+const f=(n,d=2)=>{const r=+n.toFixed(d);return (r===0?0:r).toLocaleString('en-US',{maximumFractionDigits:d})};
+const num=(v,name,pos)=>{const n=Number(v);if(String(v).trim()===''||!Number.isFinite(n))throw Error(`Enter a number for ${name}.`);if(pos?n<=0:n<0)throw Error(`${name[0].toUpperCase()+name.slice(1)} must be ${pos?'more than zero':'zero or more'}.`);return n};
+
+function beam(L,w,P){ // P = [[force down, distance from left]]
+  const R=w*L/2+P.reduce((a,[p,x])=>a+p*x,0)/L, A=w*L+P.reduce((a,[p])=>a+p,0)-R;
+  const M=x=>A*x-w*x*x/2-P.reduce((a,[p,q])=>a+(q<x?p*(x-q):0),0);
+  const xs=[...new Set([0,...P.map(p=>p[1]),L])].sort((a,b)=>a-b), V=[], pts=[];
+  for(let i=0;i<xs.length-1;i++){
+    const a=xs[i],b=xs[i+1],va=A-w*a-P.reduce((t,[p,q])=>t+(q<=a?p:0),0),vb=va-w*(b-a);
+    V.push([a,va],[b,vb]);
+    for(let k=0;k<=30;k++)pts.push(a+(b-a)*k/30);
+    if(w>0&&va>0&&vb<0)pts.push(a+va/w);
+  }
+  pts.sort((a,b)=>a-b);
+  const m=pts.map(x=>[x,M(x)]),top=m.reduce((a,b)=>b[1]>a[1]?b:a);
+  return{A,R,V,m,top};
+}
+function bolts(N,V,M,rows,cols,gap){ // N: uplift positive, kN; gap in m
+  const y=Array.from({length:rows},(_,i)=>((rows-1)/2-i)*gap),n=rows*cols,sum=cols*y.reduce((a,b)=>a+b*b,0);
+  return{y,n,F:y.map(v=>N/n+M*v/sum),v:V/n};
+}
+const line=(a,b,c,d,col,w=2)=>`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${col}" stroke-width="${w}"/>`;
+const arrow=(x,y1,y2,col)=>{const k=y2>y1?-1:1;return line(x,y1,x,y2+k*8,col,3)+`<path d="M${x} ${y2}l-6 ${k*11}h12z" fill="${col}"/>`};
+const text=(x,y,t,a='middle')=>`<text x="${x}" y="${y}" text-anchor="${a}">${t}</text>`;
+const show=(k,e)=>{$(k+'-err').hidden=!e;$(k+'-out').hidden=!!e;if(e)$(k+'-err').textContent=e.message};
+const dl=(id,a)=>$(id).innerHTML=a.map(([t,d])=>`<div><dt>${t}</dt><dd>${d}</dd></div>`).join('');
+
+function drawBeam(){
+  let L,w,P,r;
+  try{L=num(s.span,'the span',1);w=num(s.udl,'the uniform load');
+    P=s.loads.map(([p,x],i)=>[num(p,`load ${i+1}`),num(x,`the position of load ${i+1}`)]);
+    P.forEach(([,x],i)=>{if(x>L)throw Error(`Load ${i+1} is beyond the end of the ${f(L)} m beam.`)});
+    r=beam(L,w,P);show('beam')}catch(e){return show('beam',e)}
+  dl('beam-dl',[['Left reaction',f(r.A)+' kN'],['Right reaction',f(r.R)+' kN'],['Maximum moment',f(r.top[1])+' kNm'],['At distance from left',f(r.top[0])+' m']]);
+  const v=$('beam-svg'),W=v.clientWidth;if(!W)return;
+  const l=52,z=W-52,X=x=>l+(z-l)*x/L,ends=[];let o='';
+  const Q=P.map(([p,x])=>{const t=f(p)+' kN',h=t.length*4+5,c=Math.min(W-h,Math.max(h,X(x)));return{x:X(x),t,h,c}}).sort((a,b)=>a.x-b.x);
+  Q.forEach(q=>{let k=0;while(ends[k]>q.c-q.h)k++;ends[k]=q.c+q.h;q.k=k});
+  const B=70+Math.max(1,ends.length)*18+(w?34:0);
+  Q.forEach(q=>{const y=22+(ends.length-1-q.k)*18;o+=text(q.c,y,q.t)+arrow(q.x,y+6,B-8,'var(--acc)')});
+  if(w){o+=`<rect x="${l}" y="${B-28}" width="${z-l}" height="20" fill="var(--acc)" opacity=".28"/>`+text((l+z)/2,B+30,f(w)+' kN/m uniform')}
+  o+=`<rect x="${l}" y="${B-8}" width="${z-l}" height="16" fill="var(--steel)"/>`+line(l,B-5,z,B-5,'var(--panel)',1)+line(l,B+5,z,B+5,'var(--panel)',1);
+  o+=`<path d="M${l} ${B+8}l-12 20h24z" fill="var(--ink)"/><circle cx="${z}" cy="${B+18}" r="10" fill="var(--ink)"/>`;
+  o+=arrow(l,B+66,B+32,'var(--up)')+arrow(z,B+66,B+32,'var(--up)')+text(8,B+84,f(r.A)+' kN','start')+text(W-8,B+84,f(r.R)+' kN','end')+text(W/2,B+84,f(L)+' m span');
+  const plot=(d,y0,h,name,u,col)=>{const hi=Math.max(0,...d.map(p=>p[1])),lo=Math.min(0,...d.map(p=>p[1])),k=h/((hi-lo)||1),Y=t=>y0+(hi-t)*k;
+    return text(l,y0-28,name,'start')+`<path d="M${l} ${Y(0)}`+d.map(p=>`L${X(p[0])} ${Y(p[1])}`).join('')+`L${z} ${Y(0)}Z" fill="${col}" fill-opacity=".25" stroke="${col}" stroke-width="2"/>`+line(l,Y(0),z,Y(0),'var(--ink)',1)+text(z,y0-28,`${lo<-1e-9?f(hi)+' to '+f(lo):'max '+f(hi)} ${u}`,'end')};
+  const a=B+150,b=a+80+62;
+  o+=plot(r.V,a,80,'Shear','kN','var(--up)')+plot(r.m,b,80,'Moment','kNm','var(--acc)');
+  const H=b+100;v.setAttribute('viewBox',`0 0 ${W} ${H}`);v.style.height=H+'px';v.innerHTML=o;
+}
+function drawBolts(){
+  let r,N,V,M,g;
+  try{N=num(s.axial,'the vertical load')*(s.dir==='up'?1:-1);V=num(s.shear,'the shear');M=num(s.moment,'the moment');g=num(s.gap,'the row spacing',1);
+    r=bolts(N,V,M,+s.rows,+s.cols,g/1000);show('bolts')}catch(e){return show('bolts',e)}
+  const hi=Math.max(...r.F),lo=Math.min(...r.F),comp=lo<-1e-9;
+  dl('bolts-dl',[['Highest bolt tension',hi>1e-9?f(hi)+' kN':'None'],['Highest compression',comp?f(-lo)+' kN':'None'],['Shear per bolt',f(r.v)+' kN'],['Number of bolts',r.n]]);
+  $('bolts-note').textContent=comp?'Some rows show compression. In a real plinth the concrete under the plate usually carries this, which changes the bolt tension. Confirm it with a base plate analysis that includes concrete bearing.':'Every row is in tension or unloaded, so this elastic bolt-group result includes no compression.';
+  const v=$('bolts-svg'),W=v.clientWidth;if(!W)return;
+  const c=W/2,half=Math.min(W*.36,250),px=half*.72,T=190,H=470,n=r.F.length,X=i=>c-px+2*px*i/(n-1);
+  let o=`<path d="M${c-half} ${T+14}h${2*half}V${H}H${c-half}z" fill="var(--conc)"/>`;
+  o+=`<rect x="${c-half*.9}" y="${T}" width="${half*1.8}" height="14" fill="var(--steel)"/><rect x="${c-15}" y="58" width="30" height="${T-58}" fill="var(--steel)" opacity="${n===3?.3:1}"/>`;
+  r.F.forEach((F,i)=>{const x=X(i),t=F>1e-9,k=F<-1e-9;
+    o+=`<path d="M${x} ${T-14}V${T+130}h14" fill="none" stroke="var(--ink)" stroke-width="6"/><rect x="${x-10}" y="${T-9}" width="20" height="9" fill="var(--ink)"/>`;
+    if(t)o+=arrow(x,T-20,T-62,'var(--acc)');if(k)o+=arrow(x,T-62,T-20,'var(--up)');
+    const y=T+168+(n>2&&i%2?38:0);
+    o+=text(x,y-16,f(Math.abs(F))+' kN')+text(x,y,t?'tension':k?'compression':'no force');});
+  o+=text(c,22,`${f(Math.abs(N))} kN ${N<0?'down':'uplift'}, ${f(M)} kNm, ${f(V)} kN shear`)+text(c,44,`forces per bolt, ${s.cols} in each row`);
+  o+=line(X(0),T+226,X(1),T+226,'var(--ink)',1)+line(X(0),T+220,X(0),T+232,'var(--ink)',1)+line(X(1),T+220,X(1),T+232,'var(--ink)',1)+text((X(0)+X(1))/2,T+246,f(g)+' mm')+text(c,H-12,'concrete plinth');
+  v.setAttribute('viewBox',`0 0 ${W} ${H}`);v.style.height=H+'px';v.innerHTML=o;
+}
+const draw=()=>{drawBeam();drawBolts()};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch{}window.claude?.hot?.snapshot?.(()=>s)};
+const change=()=>{save();draw()};
+function fill(){
+  ids.forEach(i=>$(i).value=s[i]);
+  $('loads').innerHTML=s.loads.map((_,i)=>`<div class="ld"><label>Load ${i+1} (kN)<input id="p${i}" data-i="${i}" data-j="0" type="number" inputmode="decimal" step="any" min="0"></label><label>From left (m)<input id="x${i}" data-i="${i}" data-j="1" type="number" inputmode="decimal" step="any" min="0"></label><button data-del="${i}" aria-label="Remove load ${i+1}">✕</button></div>`).join('');
+  $('loads').querySelectorAll('input').forEach(e=>e.value=s.loads[e.dataset.i][e.dataset.j]);
+  $('add').disabled=s.loads.length>=8;
+}
+function start(d){
+  let o=d&&Array.isArray(d.loads)?d:null;
+  if(!o)try{o=JSON.parse(localStorage.getItem(KEY))}catch{}
+  if(o&&Array.isArray(o.loads))s={...example(),...o};
+  fill();draw();
+}
+ids.forEach(i=>$(i).addEventListener('input',e=>{s[i]=e.target.value;change()}));
+$('loads').addEventListener('input',e=>{s.loads[e.target.dataset.i][e.target.dataset.j]=e.target.value;change()});
+$('loads').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b){s.loads.splice(+b.dataset.del,1);fill();change();$('add').focus()}});
+$('add').onclick=()=>{s.loads.push(['10',String((Number(s.span)||0)/2)]);fill();change();$('p'+(s.loads.length-1)).focus()};
+document.querySelectorAll('.reset').forEach(b=>b.onclick=()=>{const e=example(),k=b.closest('#v-beam')?['span','udl','loads']:ids.slice(2);k.forEach(i=>s[i]=e[i]);fill();change()});
+const route=()=>{const b=location.hash==='#bolts';$('v-beam').hidden=b;$('v-bolts').hidden=!b;document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',(a.hash==='#bolts')===b));draw()};
+addEventListener('hashchange',route);route();
+start(window.claude?.hot?.data);window.claude?.hot?.ready?.(start);
+let last=0;const ro=new ResizeObserver(()=>{const w=document.querySelector('main').clientWidth;if(w!==last){last=w;requestAnimationFrame(draw)}});ro.observe(document.querySelector('main'));
+}</script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script></body></html>
