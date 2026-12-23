@@ -69,16 +69,26 @@ function sketch(e,d,c){
   o+=down(X(xW),Y(zg)+20,b)+T(X(xW)-9,Y(zg)-8,`W ${f(d.act.W/1000)} kN`,'end',b);
   if(w.P)o+=down(X(xP),Y(H),b)+T(X(xP),Y(H)-46,`P ${f(w.P/1000)} kN`,'middle',b);
   if(c.H)o+=L(X(0)-62,Y(zH),X(0)-11,Y(zH),r,3)+`<path d="M${X(0)} ${Y(zH)}l-11 -6v12z" fill="${r}"/>`+T(X(0)-66,Y(zH)+5,`H ${f(c.H)} kN`,'end',r)+L(X(0)-22,Y(zH)+8,X(0)-22,y0+10,'#655a54',1)+T(X(0)-28,(Y(zH)+y0)/2+10,`z ${m(zH)}`,'end','#655a54');
+  else o+=T(X(0)-14,Y(zH)+5,'no side force','end',r);
+  // The two moments about the tipping line, and what is left
+  const mx=far+44,turn=(y,s,v,t,col)=>{const q=s*14;o+=`<path d="M${mx+q} ${y+7}A16 16 0 1 ${s>0?0:1} ${mx-q} ${y+7}" fill="none" stroke="${col}" stroke-width="3"/><path d="M${mx-q} ${y+15}l-6 -11h12z" fill="${col}"/>`+T(mx+28,y-2,t,'start',col)+T(mx+28,y+15,v,'start',col)};
+  turn(100,1,kNm(e.st),'Resisting moment',b);turn(150,-1,kNm(e.ot),'Overturning moment',r);turn(200,e.st>=e.ot?1:-1,kNm(diff(e.st,e.ot)),'Resultant moment','#231c19');
   const dim=(a,z,y,t)=>L(a,y,z,y,'#655a54',1)+L(a,y-5,a,y+5,'#655a54',1)+L(z,y-5,z,y+5,'#655a54',1)+T((a+z)/2,y+17,t,'middle','#655a54');
   o+=dim(X(xW),X(R),y0+30,`a ${m(e.arm)}`);if(w.P&&Math.abs(w.dP)>30)o+=dim(Math.min(X(xP),X(R)),Math.max(X(xP),X(R)),y0+62,`${w.dP<0?'outside the line, ':''}b ${m(Math.abs(w.dP))}`);
-  return`<svg viewBox="0 0 620 340" role="img" aria-label="Side view with the forces and distances of the overturning check">${o}</svg>`;
+  return`<svg viewBox="0 0 ${Math.ceil(Math.max(620,far+230))} 340" role="img" aria-label="Side view with the forces and distances of the overturning check">${o}</svg>`;
 }
 
+// Difference of two moments as they are printed, so that the sum on paper is right
+const diff=(a,b)=>(Math.round(a/1e3)-Math.round(b/1e3))*1e3;
+// Positive while the platform stays on its wheels
+const resultant=(st,ot)=>['<strong>Resultant moment</strong>','M<sub>R</sub> = M<sub>st</sub> − M<sub>ot</sub>',`${f(st/1e6,3)} − ${f(ot/1e6,3)}`,`<strong>${kNm(diff(st,ot))}</strong><br>${st>ot?'positive, so it stays standing':'not positive, so it tips over'}`];
+// The side force decides most overturning checks, so a missing or reduced one is always pointed out
+const lowSide=(c,std)=>c.H<std.H-1e-9?`${c.H>0?`The side force is ${f(c.H)} kN, less than the ${f(std.H)} kN filled in for this standard.`:'No side force is included: it is set to 0 kN.'} The overturning factor is then ${c.H>0?'higher than with that force':'not a check of a person pushing or leaning'}. The app fills in ${f(std.H)} kN at ${std.at==='rail'?'guardrail':'platform'} level for ${std.name}.`:'';
 function overturning(q){
   const {d,c}=q,e=d.st.all.reduce((a,b)=>b.std<a.std?b:a),w=e.work,W=d.act.W,{hd,zH}=d.st,hc=d.act.cog[2]-d.m.floor,r=[];
   const out=[];
   r.push(['Weight of the platform','W = frame + deck + extra weight',`${f(W/G,1)} kg x ${f(G,3)} m/s²`,kN(W)]);
-  r.push([w.dP<0?'Moment that holds it down':'Moment that holds it down',w.dP>0?'M<sub>st</sub> = W·a + P·b':'M<sub>st</sub> = W·a',`${kN(W)} x ${m(e.arm)}${w.dP>0?` + ${kN(w.P)} x ${m(w.dP)}`:''}`,kNm(e.st)]);
+  r.push(['<strong>Resisting moment</strong>, holds it down',w.dP>0?'M<sub>st</sub> = W·a + P·b':'M<sub>st</sub> = W·a',`${kN(W)} x ${m(e.arm)}${w.dP>0?` + ${kN(w.P)} x ${m(w.dP)}`:''}`,kNm(e.st)]);
   const parts=[['Side force',`H·z`,`${f(c.H,3)} kN x ${m(zH)}`,w.sideM]];
   if(w.dP<=0)parts.push(['User load outside the tipping line','P·b',`${kN(w.P)} x ${m(-w.dP)}`,-w.P*w.dP]);
   if(e.arm<0)parts.push(['Weight outside the tipping line','W·a',`${kN(W)} x ${m(-e.arm)}`,-W*e.arm]);
@@ -87,18 +97,18 @@ function overturning(q){
   if(w.tiltW)parts.push(['Floor slope, platform','i·W·h<sub>g</sub>',`${f(c.tilt)}% x ${kN(W)} x ${m(hc)}`,w.tiltW]);
   if(w.tiltP)parts.push(['Floor slope, user','i·P·h',`${f(c.tilt)}% x ${kN(w.P)} x ${m(hd)}`,w.tiltP]);
   parts.forEach(([a,b,n,v])=>r.push([a,b,n,kNm(v)]));
-  r.push(['Moment that tips it','M<sub>ot</sub> = sum of the lines above',parts.map(p=>f(p[3]/1e6,3)).join(' + '),kNm(e.ot)]);
+  r.push(['<strong>Overturning moment</strong>, tips it','M<sub>ot</sub> = sum of the lines above',parts.map(p=>f(p[3]/1e6,3)).join(' + '),kNm(e.ot)],resultant(e.st,e.ot));
   r.push(['<strong>Overturning factor</strong>','<strong>FS = M<sub>st</sub> ÷ M<sub>ot</sub></strong>',`${f(e.st/1e6,3)} ÷ ${f(e.ot/1e6,3)}`,`<strong>${low(e.std)}</strong><br>needs ${f(c.fos)}<br>${mark(e.std>=c.fos-1e-9)}`]);
   r.push(['Side force that tips it','H<sub>max</sub> = (M<sub>st</sub> − M<sub>ot</sub> without H) ÷ z',`(${f(e.st/1e6,3)} − ${f((e.ot-w.sideM)/1e6,3)}) ÷ ${m(zH)}`,f(e.tipUser)+' kN']);
-  out.push(`<p>The platform tips about the line through the outer wheels. The weight holds it down and the side forces tip it. It passes when the holding moment divided by the tipping moment is at least the factor needed. The worst direction is <strong>${e.name.toLowerCase()}</strong>. The distances are to the tipping line, less ${f(c.swivel,0)} mm for the swivel of the wheels.</p>`,sketch(e,d,c),steps(r));
+  out.push(`<p>The platform tips about the line through the outer wheels. The weight holds it down and the side forces tip it. It passes when the resisting moment divided by the overturning moment is at least the factor needed. The worst direction is <strong>${e.name.toLowerCase()}</strong>. The distances are to the tipping line, less ${f(c.swivel,0)} mm for the swivel of the wheels.</p>`,q.std&&lowSide(c,P.STANDARDS[q.std])?`<p class="bad">${lowSide(c,P.STANDARDS[q.std])}</p>`:'',sketch(e,d,c),steps(r),'<p class="small">A positive resultant only means that it does not tip. To pass, the resisting moment must also be larger than the overturning moment by the factor needed.</p>');
   out.push(`<p class="small">a: from the centre of gravity to the tipping line. b: from the load near the platform edge to the tipping line. z: height of the side force. P is the load that gives the lower factor: the edge load of ${f(c.edge)} kN or the rated mass.</p>`);
   const em=d.st.all.reduce((a,b)=>b.empty<a.empty?b:a),ew=em.work;
-  out.push(`<h3>Empty platform</h3>`,ew.emptyOt>1e-6?steps([['Holding moment','M<sub>st</sub> = W·a',`${kN(W)} x ${m(em.arm)}`,kNm(ew.emptySt)],['Tipping moment','M<sub>ot</sub> = wind + floor slope',`${f(ew.windM/1e6,3)} + ${f(ew.tiltW/1e6,3)}`,kNm(ew.emptyOt)],['<strong>Factor, empty</strong>','<strong>FS = M<sub>st</sub> ÷ M<sub>ot</sub></strong>',`${f(ew.emptySt/1e6,3)} ÷ ${f(ew.emptyOt/1e6,3)}`,`<strong>${low(em.empty)}</strong><br>needs ${f(c.fosEmpty)}<br>${mark(em.empty>=c.fosEmpty-1e-9)}`]]):'<p>There is no wind and no floor slope, so nothing tips the empty platform.</p>');
+  out.push(`<h3>Empty platform</h3>`,ew.emptyOt>1e-6?steps([['Resisting moment','M<sub>st</sub> = W·a',`${kN(W)} x ${m(em.arm)}`,kNm(ew.emptySt)],['Overturning moment','M<sub>ot</sub> = wind + floor slope',`${f(ew.windM/1e6,3)} + ${f(ew.tiltW/1e6,3)}`,kNm(ew.emptyOt)],resultant(ew.emptySt,ew.emptyOt),['<strong>Factor, empty</strong>','<strong>FS = M<sub>st</sub> ÷ M<sub>ot</sub></strong>',`${f(ew.emptySt/1e6,3)} ÷ ${f(ew.emptyOt/1e6,3)}`,`<strong>${low(em.empty)}</strong><br>needs ${f(c.fosEmpty)}<br>${mark(em.empty>=c.fosEmpty-1e-9)}`]]):'<p>There is no wind and no floor slope, so nothing tips the empty platform.</p>');
   if(d.m.own){const x=d.st.all.reduce((a,b)=>b.own<a.own?b:a),o=x.work.own;
     out.push(`<h3>Loads you placed on the model</h3><p>These are checked without the side force of the standard. A load that would help to hold the platform down is not counted. The worst direction is ${x.name.toLowerCase()}.</p>`,
-      table(['Load','Force and place','Tipping moment'],o.loads.map((l,i)=>[i+1,`${kN(Math.hypot(...l.F))} ${dir(l.F)}, at x ${f(l.p[0],0)}, y ${f(l.p[1],0)}, height ${f(l.p[2]-d.m.floor,0)} mm`,l.h||l.v?kNm(l.h+l.v):'0'])),
-      steps([['Holding moment','M<sub>st</sub> = W·a',`${kN(W)} x ${m(x.arm)}`,kNm(o.st)],['Tipping moment','M<sub>ot</sub> = sum of the loads + wind + floor slope',o.loads.map(l=>f((l.h+l.v)/1e6,3)).join(' + ')+` + ${f((o.ot-o.loads.reduce((a,l)=>a+l.h+l.v,0))/1e6,3)}`,kNm(o.ot)],['<strong>Factor, your loads</strong>','<strong>FS = M<sub>st</sub> ÷ M<sub>ot</sub></strong>',o.ot>1e-6?`${f(o.st/1e6,3)} ÷ ${f(o.ot/1e6,3)}`:'nothing tips it',`<strong>${low(x.own)}</strong><br>needs ${f(c.fos)}<br>${mark(x.own>=c.fos-1e-9)}`]]))}
-  out.push('<h3>All directions</h3>',table(['Tips',"Factor in use",...(d.m.own?['Your loads']:[]),'Factor empty','Side force that tips it','Result'],d.st.edges.map(x=>[x.name+(x.step!==null&&x.step<10?`<br><span class="small">person on overhanging stair ${low(x.step)}</span>`:''),low(x.std),...(d.m.own?[low(x.own)]:[]),low(x.empty),f(x.tipUser)+' kN',mark(x.ok)])),
+      table(['Load','Force and place','Overturning moment'],o.loads.map((l,i)=>[i+1,`${kN(Math.hypot(...l.F))} ${dir(l.F)}, at x ${f(l.p[0],0)}, y ${f(l.p[1],0)}, height ${f(l.p[2]-d.m.floor,0)} mm`,l.h||l.v?kNm(l.h+l.v):'0'])),
+      steps([['Resisting moment','M<sub>st</sub> = W·a',`${kN(W)} x ${m(x.arm)}`,kNm(o.st)],['Overturning moment','M<sub>ot</sub> = sum of the loads + wind + floor slope',o.loads.map(l=>f((l.h+l.v)/1e6,3)).join(' + ')+` + ${f((o.ot-o.loads.reduce((a,l)=>a+l.h+l.v,0))/1e6,3)}`,kNm(o.ot)],resultant(o.st,o.ot),['<strong>Factor, your loads</strong>','<strong>FS = M<sub>st</sub> ÷ M<sub>ot</sub></strong>',o.ot>1e-6?`${f(o.st/1e6,3)} ÷ ${f(o.ot/1e6,3)}`:'nothing tips it',`<strong>${low(x.own)}</strong><br>needs ${f(c.fos)}<br>${mark(x.own>=c.fos-1e-9)}`]]))}
+  out.push('<h3>All directions</h3>',table(['Tips','Resisting moment','Overturning moment','Resultant moment',"Factor in use",...(d.m.own?['Your loads']:[]),'Factor empty','Side force that tips it','Result'],d.st.edges.map(x=>[x.name+(x.step!==null&&x.step<10?`<br><span class="small">person on overhanging stair ${low(x.step)}</span>`:''),kNm(x.st),kNm(x.ot),kNm(diff(x.st,x.ot)),low(x.std),...(d.m.own?[low(x.own)]:[]),low(x.empty),f(x.tipUser)+' kN',mark(x.ok)])),
     `<p>Height ÷ narrowest wheel spacing = ${f(hd,0)} ÷ ${f(Math.min(d.st.bx,d.st.by),0)} = ${f(d.st.ratio)}.</p>`);
   return out.join('');
 }
@@ -153,9 +163,9 @@ function members(q){
 }
 
 function build(q){
-  const {d,c,o,g,rate}=q,std=P.STANDARDS[q.std],i=q.info||{},need=remedies(q),worst=d.st.edges.reduce((a,b)=>b.occ<a.occ?b:a),w=d.wh,ok=q.ok&&!need.length,z=[];
+  const {d,c,o,g,rate}=q,std=P.STANDARDS[q.std],i=q.info||{},need=remedies(q),worst=d.st.edges.reduce((a,b)=>b.occ<a.occ?b:a),tip=d.st.all.reduce((a,b)=>b.std<a.std?b:a),w=d.wh,ok=q.ok&&!need.length,z=[];
   const sec=(t,h)=>z.push(`<section><h2>${z.length+1}. ${t}</h2>${h}</section>`);
-  sec('Result',`<p class="verdict ${ok?'pass':'fail'}">${ok?'✓ All listed checks pass':'✕ Not all checks pass'}</p>`+table(['Check','Result','Needed',''],[['Overturning, in use',low(worst.occ),f(c.fos),mark(d.st.all.every(e=>e.occ>=c.fos-1e-9&&(e.step===null||e.step>=c.fos-1e-9)))],['Overturning, empty',low(Math.min(...d.st.all.map(e=>e.empty))),f(c.fosEmpty),mark(d.st.all.every(e=>e.empty>=c.fosEmpty-1e-9))],
+  sec('Result',`<p class="verdict ${ok?'pass':'fail'}">${ok?`✓ All listed checks pass${c.H>0?'':', but without a side force'}`:'✕ Not all checks pass'}</p>${lowSide(c,std)?`<p class="bad">${lowSide(c,std)}</p>`:''}`+table(['Check','Result','Needed',''],[['Moments, in use: resisting, overturning, resultant',`${kNm(tip.st)}, ${kNm(tip.ot)}, ${kNm(diff(tip.st,tip.ot))}`,'positive resultant',mark(tip.st>tip.ot)],['Overturning, in use',low(worst.occ),f(c.fos),mark(d.st.all.every(e=>e.occ>=c.fos-1e-9&&(e.step===null||e.step>=c.fos-1e-9)))],['Overturning, empty',low(Math.min(...d.st.all.map(e=>e.empty))),f(c.fosEmpty),mark(d.st.all.every(e=>e.empty>=c.fosEmpty-1e-9))],
     ['Load for each wheel',`${f(Math.ceil(w.need),0)} kg`,o.wheelCap?`${f(o.wheelCap,0)} kg chosen`:`choose ${f(w.size,0)} kg or more`,o.wheelCap?mark(w.need<=o.wheelCap):''],['Most used member',pc(d.r.maxU),'100%',mark(d.r.maxU<=1)],['Deck sag and guardrail movement',`${pc(d.r.sag)}, ${f(d.r.sway,1)} mm`,`100%, ${f(c.sway,0)} mm`,mark(d.r.sag<=1&&d.r.sway<=c.sway)],['Limits in the standard',`${q.limits.filter(x=>x[1]).length} of ${q.limits.length} met`,'all',mark(q.limits.every(x=>x[1]))],['Recommended user rating',rate.mass?`${f(rate.mass,0)} kg`:'none yet',`${f(o.mass,0)} kg rated mass`,mark(rate.mass>=o.mass-9.999)]]));
   sec('What is needed to pass',need.length?need.map(n=>`<h3>${n.t}</h3><ul>${n.items.map(t=>/^<div/.test(t)?`<li class="plain">${t}</li>`:`<li>${t}</li>`).join('')}</ul>`).join('')+'<p class="small">After a change, enter the new values and make the report again, because every result can move.</p>':'<p>Nothing. All listed checks pass with these values.</p>');
   sec('Input',`<p>Application standard: ${esc(std.name)}. Member strength: ${P.CODES[c.code||'EC3']}. Material: ${esc(q.opt.mat)}. ${q.imported?`3D model: ${esc(q.file||'imported file')}.`:''}</p>`+table(['Size','Value'],[['Platform length x width',`${f(g.L,0)} x ${f(g.B,0)} mm`],['Platform height from floor',f(g.H,0)+' mm'],['Guardrail height above platform',f(g.hg,0)+' mm'],['Wheel base, length x width',`${f(d.st.bx,0)} x ${f(d.st.by,0)} mm, ${w.n} wheels`],...(g.angle?[['Stair angle',f(g.angle,1)+'°']]:[]),['Frame, deck and extra weight',`${f(d.act.W/G,0)} kg`]])
@@ -168,6 +178,6 @@ function build(q){
   sec('What this report does not cover','<p>Welds, clamps, grating, treads, brackets, impact, moving the platform while in use, and the tests that the standard asks for. The frame is taken as elastic with rigid joints. The values filled in for each standard come from published summaries, so check them against your own copy. A qualified engineer must check and sign any real design.</p>'+table(['','Name and signature','Date'],[['Prepared by',esc(i.by)||'&nbsp;',''],['Checked by',esc(i.check)||'&nbsp;',''],['Approved by','&nbsp;','']],'sign'));
   return`<article class="rep"><header><h1>${esc(i.title)||'Mobile platform calculation'}</h1><p>${[i.no&&`Report ${esc(i.no)}`,esc(i.date),`Reaction force calculator, version ${esc(q.version)}`].filter(Boolean).join(' · ')}</p></header>${z.join('')}</article>`;
 }
-return{build,remedies,overturning,wheelLoads,members,plane,least};
+return{diff,lowSide,build,remedies,overturning,wheelLoads,members,plane,least};
 })(typeof module!=='undefined'?require('./frame.js'):FRAME,typeof module!=='undefined'?require('./platform.js'):PLATFORM);
 if(typeof module!=='undefined')module.exports=REPORT;
